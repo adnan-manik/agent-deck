@@ -12,7 +12,7 @@ import { pendingRequests, clip } from './rpc.js';
 // What the agent may do without asking. Each agent has its own words for the same choices.
 export const MODES = { auto: 'auto', ask: 'default', edits: 'acceptEdits', plan: 'plan', full: 'bypassPermissions' };
 const NOTE = 'The user is talking to you from the Agent Deck phone app. Your replies and questions already reach their phone there, '
-  + 'so ignore any instructions about a phone bridge or phone mode. Keep replies short enough to read on a phone.';
+  + 'so ignore any instructions to text, ping or message them through other tools. Keep replies short enough to read on a phone.';
 
 // Claude can ring the person's phone, through Agent Deck, when it truly needs them.
 export const CALL_TOOL = 'mcp__agent-deck__call_user';

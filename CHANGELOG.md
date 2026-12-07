@@ -1,5 +1,11 @@
 # Changes
 
+## 0.3.4
+
+- **Agent Deck stands on its own.** Phones connect only through your relay. Tailscale is no longer used, and `agent-deck setup tailscale` is gone.
+- Phones paired through Tailscale by an earlier version are removed, so their browser stops showing notifications under the Tailscale address. Pair them again through the relay if you still use them.
+- Claude chats are told to ignore instructions to message you through other tools, since Agent Deck already reaches your phone.
+
 ## 0.3.3
 
 - **Claude can call you.** When it really needs you (you asked it to call when it's done, it's blocked on a decision that can't wait, or something is going wrong), Claude rings your phone. The Android app rings like a phone call, with your ringtone, Answer and Decline, for up to a minute. Answer opens the chat. Claude hears whether you answered, declined or missed it.

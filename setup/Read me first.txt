@@ -58,7 +58,7 @@ test, open Laptops, choose a laptop, and scroll to Calls.
 WHATSAPP (optional)
 In the app, open Laptops, choose a laptop, and scroll to WhatsApp. Add an agent
 in WhatsApp under Settings > Agents and paste its key. Each laptop needs its own
-agent. Don't use the one Phone Bridge uses. Not every country has this yet.
+agent, not one another program uses. Not every country has this yet.
 
 
 SIGN IN TO YOUR AGENTS (on each laptop)
@@ -73,7 +73,6 @@ COMMANDS ON THE LAPTOP
   agent-deck relay             address and join code for your other laptops
   agent-deck stop              stop it, so no phone can connect
   agent-deck setup             start it again
-  agent-deck setup tailscale   connect through Tailscale instead
   agent-deck phones            list paired phones
   agent-deck remove <id>       remove a phone, for example a lost one
   agent-deck pin               change the PIN

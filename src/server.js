@@ -1,4 +1,4 @@
-// Answers the phone app. Phones arrive through the relay, or through Tailscale, which reaches a server that only listens on this machine.
+// Answers the phone app. Phones arrive through the relay; the server itself only listens on this machine.
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -22,18 +22,17 @@ const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf
 // What this laptop can do, so a newer phone app hides what an older laptop lacks.
 const FEATURES = ['native', 'settings', 'files', 'upload', 'apps', 'bio', 'alerts', 'update', 'calls'];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.apk': 'application/vnd.android.package-archive', '.webmanifest': 'application/manifest+json' };
-const HEADERS = headers('wss://*.ts.net ws://localhost:* ws://127.0.0.1:*');
+const HEADERS = headers('ws://localhost:* ws://127.0.0.1:*');
 
 const isLocal = (h) => h === 'localhost' || h === '127.0.0.1';
 const hostOf = (req) => (req.headers.host || '').replace(/:\d+$/, '').toLowerCase();
-const tailnet = (h) => (h.endsWith('.ts.net') ? h.split('.').slice(1).join('.') : null);
-// Only this machine and your own Tailscale network. Public sharing (Tailscale Funnel) is refused.
-const hostAllowed = (req) => !req.headers['tailscale-funnel-request'] && (isLocal(hostOf(req)) || !!tailnet(hostOf(req)));
+// Only this machine. Phones elsewhere come through the relay, which this laptop connects out to.
+const hostAllowed = (req) => isLocal(hostOf(req));
 function originAllowed(req) {
   let from;
   try { from = new URL(req.headers.origin).hostname; } catch { return false; }
   const here = hostOf(req);
-  return from === here || (isLocal(from) && isLocal(here)) || (!!tailnet(here) && tailnet(from) === tailnet(here));
+  return from === here || (isLocal(from) && isLocal(here));
 }
 
 function serveFile(req, res) {
@@ -59,6 +58,7 @@ async function folders({ path: dir }, chats) {
 }
 
 export function startServer() {
+  auth.forgetTailscalePhones();
   const sockets = new Set();
   const send = (ws, msg) => { if (ws.readyState === 1) ws.send(JSON.stringify(msg)); };
   const broadcast = (ev, data) => {
@@ -137,12 +137,12 @@ Open Agent Deck to answer, or reply here.` });
 
   async function handle(ws, m, p) {
     if (m === 'pair') {
-      const { token, phone } = auth.pair(p.code, p.name, ws.login);
+      const { token, phone } = auth.pair(p.code, p.name);
       ws.phone = phone;
       return { token, phone: phone.id, device: device(), locked: true };
     }
     if (m === 'hello') {
-      ws.phone = auth.findPhone(p.token, ws.login);
+      ws.phone = auth.findPhone(p.token);
       return { device: device(), locked: !auth.isUnlocked(ws.phone.id) };
     }
     if (!ws.phone) throw new auth.AuthError('Connect first.', 'unpaired');
@@ -155,8 +155,7 @@ Open Agent Deck to answer, or reply here.` });
     return methods[m](p, ws);
   }
 
-  function accept(ws, login = null) {
-    ws.login = login;
+  function accept(ws) {
     ws.alive = true;
     sockets.add(ws);
     const tooSlow = setTimeout(() => { if (!ws.phone) ws.close(4000, 'no sign-in'); }, 120_000);
@@ -178,7 +177,7 @@ Open Agent Deck to answer, or reply here.` });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 512 * 1024 });
   server.on('upgrade', (req, socket, head) => {
     if (!hostAllowed(req) || !originAllowed(req)) return socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
-    wss.handleUpgrade(req, socket, head, (ws) => accept(ws, req.headers['tailscale-user-login']));
+    wss.handleUpgrade(req, socket, head, (ws) => accept(ws));
   });
   setInterval(() => {
     for (const ws of sockets) {

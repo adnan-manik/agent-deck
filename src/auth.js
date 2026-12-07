@@ -54,17 +54,17 @@ function pairingRefused(p, who) {
   audit('pairing refused', who || '');
 }
 
-export function pair(code, name, login) {
+export function pair(code, name) {
   const p = activeCode();
   if (!p) throw new AuthError('There is no active pairing code. Run "agent-deck pair" on the laptop to get a new one.');
   const given = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!same(hash(given), p.hash)) {
-    pairingRefused(p, login);
+    pairingRefused(p, 'this laptop');
     throw new AuthError('That code is not right. Check it on the laptop and try again.');
   }
   writeJson('pairing.json', {});
   const token = crypto.randomBytes(32).toString('base64url');
-  const phone = { id: newId(), name: String(name || 'Phone').slice(0, 40), hash: hash(token), login: login || null, added: Date.now(), fails: 0 };
+  const phone = { id: newId(), name: String(name || 'Phone').slice(0, 40), hash: hash(token), added: Date.now(), fails: 0 };
   saveConfig({ phones: [...config().phones, phone] });
   audit('phone paired', phone.name);
   return { token, phone };
@@ -80,15 +80,25 @@ export function pairingFailed() {
   if (p) pairingRefused(p, 'relay');
 }
 export function phoneSecret(id) {
-  const phone = config().phones.find((p) => p.id === id && !p.login);
+  const phone = config().phones.find((p) => p.id === id);
   return phone ? Buffer.from(phone.hash, 'hex') : null;
 }
 
-export function findPhone(token, login) {
+// Phones paired through Tailscale, which older versions used, can't reach this laptop any more.
+// Forgetting them also stops the notifications their browser kept showing under the Tailscale address.
+export function forgetTailscalePhones() {
+  const { phones } = config();
+  const keep = phones.filter((p) => !p.login);
+  if (keep.length === phones.length) return 0;
+  saveConfig({ phones: keep });
+  audit('removed phones paired through Tailscale', String(phones.length - keep.length));
+  return phones.length - keep.length;
+}
+
+export function findPhone(token) {
   const h = hash(String(token || ''));
-  const phone = config().phones.find((p) => same(p.hash, h));
-  // A phone paired through Tailscale only works for the same Tailscale account.
-  if (!phone || (phone.login && phone.login !== login)) {
+  const phone = config().phones.find((p) => same(p.hash, h) && !p.login);
+  if (!phone) {
     throw new AuthError('This phone is not paired with this laptop any more.', 'unpaired');
   }
   return phone;

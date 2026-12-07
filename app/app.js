@@ -757,21 +757,20 @@ function AndroidApp({ skip }) {
 
 function PairForm({ first, onDone }) {
   const [browser, setBrowser] = useState(false);
-  const [address, setAddress] = useState('');
   const [code, setCode] = useState(() => (location.hash.match(/^#\/pair\/(\w+)/)?.[1] || '').replace(/(.{4})(?=.)/g, '$1 ')); // filled in by the QR code
   const length = RELAY ? 12 : 8;
-  const asksAddress = !first && !RELAY;
+  // Without the relay, this page is the laptop's own, so it can only pair this laptop.
+  if (!first && !RELAY) return html`<p class="hint">Other laptops join through your relay. Open Agent Deck from the relay's address to add them.</p>`;
   if (first && THIS_PHONE === 'Android phone' && inBrowser() && !browser) return html`<${AndroidApp} skip=${() => setBrowser(true)} />`;
   if (first && THIS_PHONE === 'iPhone' && inBrowser()) {
     return html`<div><p><b>Add Agent Deck to your home screen first.</b></p>
       <p>In Safari, tap Share, then Add to Home Screen. Open Agent Deck from there and pair it. iPhone keeps the two separate, so pairing here wouldn't carry over.</p></div>`;
   }
   return html`<div class="form">
-    ${asksAddress && html`<label class="field"><span class="label">The laptop's address</span><input class="input" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="laptop.example.ts.net" value=${address} onInput=${(e) => setAddress(e.target.value.trim())} /></label>`}
     <label class="field"><span class="label">Pairing code</span><input class="input code" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength=${length * 1.25} placeholder=${RELAY ? 'XXXX XXXX XXXX' : 'XXXX XXXX'} value=${code} onInput=${(e) => setCode(e.target.value)} /></label>
-    <p class="hint">On the laptop, run <code>agent-deck pair</code> to see ${asksAddress ? 'its address and code' : 'the code'}.</p>
-    <${Act} class="btn main wide" disabled=${code.replace(/\W/g, '').length < length || (asksAddress && !address)}
-      run=${async () => { await pairLaptop(first ? location.origin : address, code, THIS_PHONE); if (/^#\/pair/.test(location.hash)) go('/'); onDone?.(); }}>Pair laptop<//></div>`;
+    <p class="hint">On the laptop, run <code>agent-deck pair</code> to see the code.</p>
+    <${Act} class="btn main wide" disabled=${code.replace(/\W/g, '').length < length}
+      run=${async () => { await pairLaptop(location.origin, code, THIS_PHONE); if (/^#\/pair/.test(location.hash)) go('/'); onDone?.(); }}>Pair laptop<//></div>`;
 }
 
 let bioTried = false; // ask for the fingerprint by itself once per start, never in a loop

@@ -30,7 +30,7 @@ function openSocket(url, me, { onEvent, onClose } = {}) {
   const ready = new Promise((resolve, reject) => {
     ws.onopen = resolve;
     ws.onerror = (e) => reject(new Error(e.code === 4003 ? WRONG_CODE : RELAY ? "Can't reach that laptop. Check the code, and that the laptop is on and online."
-      : "Can't reach that laptop. Check that it's on and that Tailscale is connected on both devices."));
+      : "Can't reach Agent Deck on this laptop. Check that it's running."));
   });
   ready.catch(() => {});
   ws.onmessage = (e) => {
@@ -219,7 +219,7 @@ export async function pairLaptop(address, code, phoneName) {
     url = `${location.origin}/ws/phone/${all.slice(0, 4)}`;
     code = all.slice(4);
   } else {
-    try { url = new URL(/^https?:/.test(address) ? address : `https://${address}`).origin; } catch { throw new Error("That address doesn't look right. It ends in .ts.net."); }
+    url = address; // the page this laptop serves to itself
   }
   const s = openSocket(url, { code });
   await s.ready;

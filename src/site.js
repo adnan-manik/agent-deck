@@ -1,4 +1,4 @@
-// The phone app's files, served by this laptop (Tailscale) or uploaded to the relay.
+// The phone app's files, served by this laptop (on this machine only) and uploaded to the relay.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

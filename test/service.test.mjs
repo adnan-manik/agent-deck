@@ -42,19 +42,9 @@ test('wrong PINs make the phone wait', async () => {
 test('other websites, other hosts and public sharing are refused', async () => {
   await assert.rejects(connect(s.port, { origin: 'https://evil.example' }));
   await assert.rejects(connect(s.port, { host: 'evil.example' }));
-  await assert.rejects(connect(s.port, { 'tailscale-funnel-request': '?1' }));
-  await assert.rejects(connect(s.port, { host: 'pc.mine.ts.net', origin: 'https://pc.other.ts.net' }));
-  (await connect(s.port, { host: 'pc.mine.ts.net', origin: 'https://laptop.mine.ts.net' })).ws.close();
+  // Tailscale addresses are refused too: phones only come through the relay.
+  await assert.rejects(connect(s.port, { host: 'pc.mine.ts.net', origin: 'https://pc.mine.ts.net' }));
   for (const p of ['/..%2fpackage.json', '/%2e%2e/package.json', '/..%5cpackage.json']) assert.equal((await fetch(`http://127.0.0.1:${s.port}${p}`)).status, 404);
-});
-
-test('a phone paired through Tailscale only works for that account', async () => {
-  const net = { host: 'pc.mine.ts.net', origin: 'https://pc.mine.ts.net' };
-  const a = await connect(s.port, { ...net, 'tailscale-user-login': 'me@test' });
-  const { token } = await a.call('pair', { code: await s.newCode(), name: 'x' });
-  const b = await connect(s.port, { ...net, 'tailscale-user-login': 'other@test' });
-  await assert.rejects(b.call('hello', { token }), code('unpaired'));
-  a.ws.close(); b.ws.close();
 });
 
 test('a task runs, asks permission, and lands in review', async () => {

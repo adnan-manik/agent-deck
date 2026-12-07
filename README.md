@@ -59,7 +59,6 @@ Sign in to the agents on each laptop: `claude auth login` for Claude Code (the C
 | Command | What it does |
 | --- | --- |
 | `agent-deck setup` | Set up, or start again after `stop` |
-| `agent-deck setup tailscale` | Connect through Tailscale instead of the relay |
 | `agent-deck pair` | A new pairing code (works once, for 10 minutes) |
 | `agent-deck relay` | Address and join code for your other laptops |
 | `agent-deck phones` | List paired phones |

@@ -26,7 +26,7 @@ async function call(key, method, path, body, signal) {
   const data = await res.json().catch(() => ({}));
   if (res.ok) return data;
   const code = data.error?.code;
-  if (res.status === 409) throw Object.assign(new Error('Another program took over this WhatsApp key. Each laptop, and Phone Bridge, needs an agent of its own.'), { stop: true });
+  if (res.status === 409) throw Object.assign(new Error('Another program took over this WhatsApp key. Each laptop needs an agent of its own, not shared with any other program.'), { stop: true });
   if (res.status === 401 || code === 190 || (path.startsWith('/updates') && code === 100)) throw Object.assign(new Error('WhatsApp refused this key. Copy it again from the agent\'s chat info.'), { stop: true });
   throw Object.assign(new Error(data.error?.message || `WhatsApp answered ${res.status}`), { busy: res.status === 429 || code === 130429 });
 }

@@ -87,23 +87,6 @@ async function relayReady() {
   say(`Not connected yet: ${readJson('service.json', {}).relay || 'no answer'}\nThis laptop keeps trying. Run "agent-deck relay" to check, then "agent-deck pair".`);
 }
 
-/* ---------- Tailscale, the other way to connect ---------- */
-function tailscale(args, opts = {}) {
-  const usual = 'C:\\Program Files\\Tailscale\\tailscale.exe';
-  return spawnSync(process.platform === 'win32' && fs.existsSync(usual) ? usual : 'tailscale', args, { encoding: 'utf8', windowsHide: true, ...opts });
-}
-function address() {
-  try {
-    const me = JSON.parse(tailscale(['status', '--json']).stdout).Self;
-    return me?.DNSName ? `https://${me.DNSName.replace(/\.$/, '')}` : null;
-  } catch { return null; }
-}
-function setupTailscale() {
-  if (!address()) return say('Tailscale is not installed or not signed in here. Install it from https://tailscale.com/download, sign in, then run "agent-deck setup tailscale" again.');
-  const r = tailscale(['serve', '--bg', String(PORT)], { stdio: 'inherit', timeout: 120_000 });
-  if (r.status !== 0) say('\nTailscale could not share the app yet. Follow its message above, then run "agent-deck setup tailscale" again.');
-}
-
 const isRunning = () => fetch(`http://127.0.0.1:${PORT}/`).then((r) => r.ok, () => false);
 
 async function stop() {
@@ -133,10 +116,10 @@ function showPairing() {
   const { relay } = config();
   const code = newPairCode();
   const full = relay ? relay.room + code : code;
-  const url = relay ? relay.url : address();
+  const url = relay?.url;
   say(`\nPairing code:  ${spaced(full)}   (works once, for 10 minutes)`);
-  if (!url) return say(`\nThis laptop isn't connected to a relay or Tailscale, so only this machine can open the app: http://localhost:${PORT}`);
-  const link = relay ? `${url}/#/pair/${full}` : url;
+  if (!url) return say(`\nThis laptop isn't connected to a relay yet, so only this machine can open the app: http://localhost:${PORT}`);
+  const link = `${url}/#/pair/${full}`;
   say(`Scan this with your phone's camera, or open ${url} on your phone.\n`);
   qrcode.generate(link, { small: true });
 }
@@ -144,7 +127,7 @@ function showPairing() {
 const commands = {
   async setup() {
     if (!config().pin) await askPin();
-    if (process.argv[3] === 'tailscale') { saveConfig({ relay: null }); setupTailscale(); } else await setupRelay();
+    await setupRelay();
     await background();
     if (config().relay) await relayReady();
     if (process.platform === 'win32' && !fs.existsSync(startup()) && /^y/i.test(await ask('Start Agent Deck when you sign in to Windows? (y/n) '))) autostart(true);
@@ -172,7 +155,6 @@ const commands = {
   autostart() { autostart(process.argv[3] !== 'off'); },
   help() {
     say(`agent-deck setup            set a PIN, set up the relay, start, and pair your phone
-agent-deck setup tailscale  connect through Tailscale instead
 agent-deck relay            show the address and join code for your other laptops
 agent-deck pair             show a new pairing code
 agent-deck stop             stop, so no phone can connect
