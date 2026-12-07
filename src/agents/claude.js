@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { query, getSessionMessages } from '@anthropic-ai/claude-agent-sdk';
+import { query, getSessionMessages, createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
+import { z } from 'zod';
 import { cleanEnv, newId } from '../store.js';
 import { uploadDir } from '../files.js';
 import { pendingRequests, clip } from './rpc.js';
@@ -12,6 +13,21 @@ import { pendingRequests, clip } from './rpc.js';
 export const MODES = { auto: 'auto', ask: 'default', edits: 'acceptEdits', plan: 'plan', full: 'bypassPermissions' };
 const NOTE = 'The user is talking to you from the Agent Deck phone app. Your replies and questions already reach their phone there, '
   + 'so ignore any instructions about a phone bridge or phone mode. Keep replies short enough to read on a phone.';
+
+// Claude can ring the person's phone, through Agent Deck, when it truly needs them.
+export const CALL_TOOL = 'mcp__agent-deck__call_user';
+const CALL_ABOUT = "Ring the user's phone like a phone call, through the Agent Deck app (and WhatsApp, if they set it up). "
+  + 'Use it only when you need them right now: they asked you to call them (for example "call me when it\'s done"), '
+  + "you are blocked on a decision that can't wait, or something is going wrong that they must see (lost data, a failing deploy, money being spent). "
+  + 'Never for routine progress or questions that can wait: those reach their phone anyway. '
+  + 'It rings for up to a minute and tells you whether they answered, declined or missed it. Say why in a few words; it shows on their screen.';
+export function callServer(call) {
+  return createSdkMcpServer({
+    name: 'agent-deck', version: '1.0.0',
+    tools: [tool('call_user', CALL_ABOUT, { reason: z.string().max(200).describe('Why you are calling, in a few words, for example "The deploy is failing" or "Done: the report is ready"') },
+      async ({ reason }) => ({ content: [{ type: 'text', text: await call(reason) }] }))],
+  });
+}
 
 export function findClaude() {
   const exe = process.platform === 'win32' ? 'claude.exe' : 'claude';
@@ -31,7 +47,7 @@ export function describe(name, input = {}) {
     Read: ['Read', base(input.file_path)], Edit: ['Edit', base(input.file_path)], Write: ['Write', base(input.file_path)],
     Glob: ['Find files', input.pattern], Grep: ['Search', input.pattern], WebFetch: ['Open page', input.url],
     WebSearch: ['Search the web', input.query], Task: ['Start helper', input.description], Agent: ['Start helper', input.description],
-    TodoWrite: ['Update plan', ''], ExitPlanMode: ['Plan ready', ''],
+    TodoWrite: ['Update plan', ''], ExitPlanMode: ['Plan ready', ''], [CALL_TOOL]: ['Called you', input.reason],
   }[name];
   return t ? { title: t[0], detail: clip(t[1] || '', 300) } : { title: name.replace(/^mcp__/, '').replace(/__/g, ': '), detail: '' };
 }
@@ -43,7 +59,7 @@ function body(name, input = {}) {
   return clip(input, 5000);
 }
 
-export function createClaude({ chat, emit }) {
+export function createClaude({ chat, emit, call = null }) {
   let q = null, inbox = null, streamed = [], live = null, warned = false, started = null, restartLater = false;
   let said = false, last = null, fellBack = false; // whether this turn produced anything, and its message, for one retry without Auto
   // If Claude refuses Auto before doing anything, carry on asking first instead, and keep that for this chat.
@@ -143,6 +159,7 @@ export function createClaude({ chat, emit }) {
         permissionMode: MODES[chat.mode] || 'auto', allowDangerouslySkipPermissions: chat.mode === 'full',
         additionalDirectories: [uploadDir(chat.id)], // photos and files sent from the phone
         settingSources: ['user', 'project', 'local'], disallowedTools: ['mcp__phone'],
+        ...(call ? { mcpServers: { 'agent-deck': callServer(call) }, allowedTools: [CALL_TOOL] } : {}),
         systemPrompt: { type: 'preset', preset: 'claude_code', append: NOTE },
         ...(chat.model ? { model: chat.model } : {}), ...(chat.effort ? { effort: chat.effort } : {}),
         // The same conversation the desktop app shows, carried on, never a copy.

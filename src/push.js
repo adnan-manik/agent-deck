@@ -20,7 +20,7 @@ export function sendPush(message, skip) {
   const payload = JSON.stringify({ ...message, body: `${message.body} · ${name}`, deviceId: id });
   for (const phone of config().phones) {
     if (!phone.push || skip(phone.id)) continue;
-    webpush.sendNotification(phone.push, payload, { TTL: 3600, urgency: message.kind === 'ask' ? 'high' : 'normal', vapidDetails: { subject: 'https://example.com', publicKey: vapid.publicKey, privateKey: vapid.privateKey } })
+    webpush.sendNotification(phone.push, payload, { TTL: message.kind === 'call' ? 60 : 3600, urgency: message.kind === 'ask' || message.kind === 'call' ? 'high' : 'normal', vapidDetails: { subject: 'https://example.com', publicKey: vapid.publicKey, privateKey: vapid.privateKey } })
       .catch((e) => {
         if (e.statusCode === 404 || e.statusCode === 410) updatePhone(phone.id, { push: null }); // the phone turned notifications off
         else audit('notification failed', `${phone.name}  ${e.statusCode || e.message}`);

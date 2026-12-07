@@ -1,7 +1,7 @@
 // The screens: home, chats, tasks, laptops, terminal, pairing.
 import { h, render } from '/vendor/preact.mjs';
 import { useState, useEffect, useRef, useLayoutEffect } from '/vendor/hooks.mjs';
-import { APP, RELAY, laptops, pairLaptop, pushSupported, pushOn, setPush, fetchFile, sendFile, toBase64, toDataUrl, bioReady, bioLaptops, bioUnlock, bioRemember, bioForget, appOutdated, newApp } from '/lib.js';
+import { APP, RELAY, laptops, pairLaptop, pushSupported, pushOn, setPush, fetchFile, sendFile, toBase64, toDataUrl, bioReady, bioLaptops, bioUnlock, bioRemember, bioForget, appOutdated, newApp, answerCall } from '/lib.js';
 import { markdown } from '/md.js';
 import { html, Icon, Act, Danger, Sheet, Choice, Code, FolderPicker, useStore, ago, folderName, MODES, AGENTS, EFFORTS, modeName, noFolder, projectName } from '/ui.js';
 
@@ -210,7 +210,7 @@ function Project({ l, p, searching, folded, toggle }) {
   const busy = busyOf(p.chats.map((x) => x.c));
   return html`<div class="project">
     <button type="button" class="project-head" aria-expanded=${open} title=${p.path} onClick=${() => toggle(key)}>
-      <${Icon} name="folder" size="18" /><b class="grow">${p.name}</b>${busy && html`<i class=${`dot ${busy}`} title=${STATUS[busy]}></i>`}
+      <${Icon} name="folder" size="18" /><b class="grow">${p.name}</b>${busy && html`<i class=${`pip ${busy}`} title=${STATUS[busy]}></i>`}
       <small class="num">${p.chats.length}</small><${Icon} name="chevron" size="16" /></button>
     ${open && html`<ul>${list.map(({ c, tree }) => html`<${ProjectChat} key=${c.id} l=${l} c=${c} tree=${tree} />`)}
       ${left > 0 && html`<li><button type="button" class="more" onClick=${() => setShown(shown + MORE)}>${left > MORE ? html`Show ${MORE} more <small>${left} left</small>` : `Show ${left} more`}</button></li>`}</ul>`}</div>`;
@@ -235,7 +235,7 @@ function LaptopChats({ l, find, folded, toggle }) {
       ${open && apps.length > 0 && html`<div class="seg" role="tablist" aria-label=${`Apps on ${l.name}`}>${apps.map((x) => {
         const busy = busyOf(x.chats);
         return html`<button type="button" role="tab" key=${x.a} aria-selected=${x === on} onClick=${() => pick(x.a)}>
-          ${AGENTS[x.a]}<small class="num">${x.chats.length}</small>${busy && html`<i class=${`dot ${busy}`} title=${STATUS[busy]}></i>`}</button>`;
+          ${AGENTS[x.a]}<small class="num">${x.chats.length}</small>${busy && html`<i class=${`pip ${busy}`} title=${STATUS[busy]}></i>`}</button>`;
       })}</div>`}
     </header>
     ${open && (empty ? html`<p class="hint">${empty}</p>` : html`<div class="projects">
@@ -624,6 +624,24 @@ function Alerts({ l, push, setPushNow }) {
     ${(RELAY || l.has('alerts')) && html`<${Act} class="btn wide" run=${() => l.setOnline(!l.online)}>${l.online ? "Stop telling me when it's on" : 'Tell me when this laptop turns on'}<//>
       ${l.online && html`<p class="hint">${APP ? 'The app tells you' : 'You get a notification while Agent Deck is open'}${l.whatsapp?.state === 'on' ? ', and so does WhatsApp' : ''}.</p>`}`}</section>`;
 }
+function Calls({ l }) {
+  if (!l.has('calls')) return null;
+  const how = APP?.ring ? 'Your phone rings like a call, for up to a minute.'
+    : APP ? 'Update the Android app to have it ring like a call. Until then you get a notification.'
+      : "You get a notification, and this page rings while it's open.";
+  return html`<section><h2>Calls</h2>
+    <label class="check"><input type="checkbox" checked=${l.calls.on} onChange=${(e) => l.call('calls.set', { on: e.target.checked }).then((r) => { l.calls = r; })} />Let Claude call me when it really needs me</label>
+    <p class="hint">${how}${l.whatsapp?.state === 'on' ? ' WhatsApp gets a message too.' : ''} You can also tell Claude "call me when it's done". It calls at most once every 3 minutes from a chat, and 6 times an hour.</p>
+    ${l.calls.on && html`<${Act} class="btn wide" run=${() => l.call('calls.test')}><${Icon} name="phone" size="18" />Ring my phone now, as a test<//>`}</section>`;
+}
+function CallScreen({ l, c }) {
+  return html`<main class="calling" role="alertdialog" aria-labelledby="calling-who" aria-describedby="calling-why">
+    <div class="who"><span class="ring-icon"><${Icon} name="phone" size="40" /></span>
+      <h1 id="calling-who">${c.agent} is calling</h1><p id="calling-why">${c.reason}</p><small>${c.chat ? `${c.chat} · ` : ''}${l.name}</small></div>
+    <div class="answer">
+      <button type="button" class="decline" onClick=${() => answerCall(l, c, false)}><span><${Icon} name="close" size="30" /></span>Decline</button>
+      <button type="button" class="accept" onClick=${() => answerCall(l, c, true)}><span><${Icon} name="phone" size="30" /></span>Answer</button></div></main>`;
+}
 function Fingerprint({ l }) {
   if (!bioReady() || !l.has('bio')) return null;
   return html`<section><h2>Fingerprint</h2>${l.bio
@@ -661,6 +679,7 @@ function LaptopPage({ l }) {
       ${s.power && html`<section><h2>Power</h2><${Power} l=${l} /></section>`}
       ${l.has('apps') && html`<${Apps} l=${l} />`}
       <${Alerts} l=${l} push=${push} setPushNow=${setPushState} />
+      <${Calls} l=${l} />
       <${Fingerprint} l=${l} />
       ${l.whatsapp && html`<${WhatsApp} l=${l} />`}
       <${Version} l=${l} />
@@ -801,6 +820,8 @@ function App() {
     addEventListener('hashchange', f);
     return () => removeEventListener('hashchange', f);
   }, []);
+  const ringing = list.flatMap((l) => l.ringing.map((c) => ({ l, c })))[0];
+  if (ringing) return html`<${CallScreen} key=${ringing.c.id} ...${ringing} />`;
   if (!list.length) return html`<${Gate} title="Agent Deck"><p>Run the coding agents on your laptops from your phone.</p><${PairForm} first /><//>`;
   const locked = list.filter((l) => l.state === 'locked');
   if (locked.length && !list.some((l) => l.state === 'ready')) return html`<${Gate} title="Locked"><${Pin} key=${locked[0].id} l=${locked[0]} gate /><//>`;

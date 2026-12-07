@@ -21,7 +21,9 @@ self.addEventListener('fetch', (e) => {
 });
 self.addEventListener('push', (e) => {
   const m = e.data.json();
-  e.waitUntil(self.registration.showNotification(m.title, { body: m.body, tag: m.chatId, renotify: true, icon: '/icon-192.png', badge: '/badge.png', data: `/#/chat/${m.deviceId}/${m.chatId}` }));
+  // A call stays on screen and vibrates like one; the phone's browser can't ring for longer than that.
+  const call = m.kind === 'call' ? { requireInteraction: true, vibrate: [800, 400, 800, 400, 800, 400, 800], tag: m.call } : {};
+  e.waitUntil(self.registration.showNotification(m.title, { body: m.body, tag: m.chatId, renotify: true, icon: '/icon-192.png', badge: '/badge.png', data: `/#/chat/${m.deviceId}/${m.chatId}`, ...call }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();

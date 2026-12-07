@@ -1,5 +1,14 @@
 # Changes
 
+## 0.3.3
+
+- **Claude can call you.** When it really needs you (you asked it to call when it's done, it's blocked on a decision that can't wait, or something is going wrong), Claude rings your phone. The Android app rings like a phone call, with your ringtone, Answer and Decline, for up to a minute. Answer opens the chat. Claude hears whether you answered, declined or missed it.
+- In a browser or on iPhone, you get an urgent notification that stays on screen, and the page rings while it's open. WhatsApp, if connected, gets a message too. (WhatsApp's agent service has no way to place a call.)
+- Each laptop's page has **Calls**: turn it off, or ring your phone as a test. A chat can call at most once every 3 minutes, and no more than 6 calls ring in an hour.
+- Install the Android app once more ("Update the Android app") so it can ring.
+- The relay update picks the right Cloudflare account when one sign-in has several.
+- Fixed the count of requests waiting for you on the Home tab, which showed as a small dot.
+
 ## 0.3.2
 
 - **Updates from the phone.** Each laptop checks GitHub for a new release every few hours. The phone shows when one is out, with what's new, and an **Update** button installs it on every laptop. The laptop that set up the relay then updates the relay, which brings the new app to your phone. The Android app asks to be reinstalled only when its own part changed.

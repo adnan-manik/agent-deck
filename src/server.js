@@ -16,10 +16,11 @@ import { listFiles, readFile as readPiece, receive } from './files.js';
 import { listApps, openApp } from './apps.js';
 import { connectRelay } from './relay.js';
 import { createUpdates } from './update.js';
+import { createCalls } from './calls.js';
 
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 // What this laptop can do, so a newer phone app hides what an older laptop lacks.
-const FEATURES = ['native', 'settings', 'files', 'upload', 'apps', 'bio', 'alerts', 'update'];
+const FEATURES = ['native', 'settings', 'files', 'upload', 'apps', 'bio', 'alerts', 'update', 'calls'];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.apk': 'application/vnd.android.package-archive', '.webmanifest': 'application/manifest+json' };
 const HEADERS = headers('wss://*.ts.net ws://localhost:* ws://127.0.0.1:*');
 
@@ -68,7 +69,22 @@ export function startServer() {
   // A chat counts as watched while a phone has it open on screen.
   const viewing = (chatId) => [...sockets].some((ws) => ws.viewing === chatId && ws.visible && ws.phone && auth.isUnlocked(ws.phone.id));
   const listening = () => [...sockets].some((ws) => ws.phone && auth.isUnlocked(ws.phone.id));
-  const chats = createChats({ broadcast, viewing, listening, notify(m, detail) {
+  // Like notices, calls reach every paired phone, locked or not, and say only who is calling and why.
+  const toPhones = (ev, data) => { for (const ws of sockets) if (ws.phone) send(ws, { ev, data }); };
+  const calls = createCalls({
+    allowed: () => config().calls?.on !== false,
+    ring(c) {
+      toPhones('call', c);
+      const m = { title: `${c.agent} is calling you`, body: c.reason, chatId: c.chatId, kind: 'call', call: c.id };
+      sendPush(m, () => false);
+      whatsapp.notify({ title: `📞 ${m.title}`, body: c.chat, chatId: c.chatId }, { text: `${c.reason}
+
+Open Agent Deck to answer, or reply here.` });
+      audit(`${c.agent} called: ${c.reason}`, c.chat);
+    },
+    end: (e) => toPhones('call.end', e),
+  });
+  const chats = createChats({ broadcast, viewing, listening, callUser: (p) => calls.call(p), notify(m, detail) {
     sendPush(m, watching);
     whatsapp.notify(m, detail);
     // The Android app shows its own notifications. Like the others, these arrive while Agent Deck is locked and never include code.
@@ -81,12 +97,13 @@ export function startServer() {
 
   const device = () => ({ id: config().id, name: config().name, version: VERSION, features: FEATURES });
   const alerts = () => ({ online: !!config().alerts?.online });
+  const callSettings = () => ({ on: config().calls?.on !== false });
   const methods = {
     state: async (_, ws) => {
       await Promise.race([chats.freshen(), new Promise((r) => setTimeout(r, 4000))]); // the desktop apps' chats, if they come quickly
       return {
         device: device(), agents: agentList(), chats: chats.list(), native: chats.native(), defaults: chats.defaults(), tasks: chats.tasks(), days: chats.days(),
-        terminals: terms.list(), status: await status(), pushKey: pushKey(), whatsapp: whatsapp.status(), alerts: alerts(), update: updates.info(),
+        terminals: terms.list(), status: await status(), pushKey: pushKey(), whatsapp: whatsapp.status(), alerts: alerts(), update: updates.info(), calls: callSettings(), ringing: calls.live(),
         bio: !!config().phones.find((p) => p.id === ws.phone.id)?.bio,
       };
     },
@@ -111,6 +128,9 @@ export function startServer() {
     'alerts.set': (p) => { saveConfig({ alerts: { ...config().alerts, online: !!p.online } }); broadcast('alerts', alerts()); return alerts(); },
     'task.add': (p) => chats.addTask(p), 'task.edit': (p) => chats.editTask(p), 'task.start': (p) => chats.startTask(p), 'task.remove': (p) => chats.removeTask(p),
     'term.open': (p, ws) => terms.open(p, ws.phone), 'term.read': (p) => terms.read(p), 'term.write': (p) => terms.write(p), 'term.resize': (p) => terms.resize(p), 'term.close': (p) => terms.close(p),
+    // Rings this phone and any other, the way an agent would. It doesn't wait for the answer.
+    'calls.test': (_, ws) => { calls.call({ chat: { id: 'test', title: '' }, agent: 'Agent Deck', reason: 'This is a test call', test: true }).catch(() => {}); audit('test call', ws.phone.name); },
+    'calls.set': (p) => { saveConfig({ calls: { ...config().calls, on: !!p.on } }); broadcast('calls', callSettings()); return callSettings(); },
     'update.check': () => updates.check(), 'update.install': (_, ws) => updates.install(ws.phone.name), 'update.seen': () => updates.seen(),
     power: (p, ws) => { audit(`power: ${p.action}`, ws.phone.name); return power(p.action); },
   };
@@ -127,6 +147,7 @@ export function startServer() {
     }
     if (!ws.phone) throw new auth.AuthError('Connect first.', 'unpaired');
     if (!config().phones.some((x) => x.id === ws.phone.id)) throw new auth.AuthError('This phone was removed from this laptop.', 'unpaired');
+    if (m === 'call.answer') { calls.answer(p); return {}; }
     if (m === 'unlock') { auth.unlock(ws.phone.id, p.pin, p.bio); ws.wasLocked = false; return {}; }
     if (!auth.isUnlocked(ws.phone.id)) throw new auth.AuthError('Enter your PIN.', 'locked');
     if (!Object.hasOwn(methods, m)) throw new Error(`Unknown request: ${m}`);
@@ -170,7 +191,7 @@ export function startServer() {
   }, 1000).unref();
   setInterval(() => { for (const ws of sockets) { if (!ws.alive) ws.terminate(); else { ws.alive = false; ws.ping(); } } }, 30_000).unref();
 
-  const stop = () => { chats.closeAll(); terms.closeAll(); process.exit(0); };
+  const stop = () => { calls.endAll(); chats.closeAll(); terms.closeAll(); process.exit(0); };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
   return new Promise((resolve, reject) => {

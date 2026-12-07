@@ -16,6 +16,7 @@ Agent Deck puts a small service on each laptop and an app on your phone. From th
 - **Fingerprint unlock** on Android, so you don't have to type the PIN every time.
 - **WhatsApp (optional).** Get an agent's questions on WhatsApp and reply there.
 - **Gemini CLI** chats can also be started from the phone.
+- **Claude can call you.** When it really needs you, Claude rings your phone like a phone call: Answer opens the chat, and Claude hears whether you answered. Tell it "call me when it's done".
 - **Updates in one tap.** Laptops check this repository's releases every few hours. The phone shows what's new, and **Update** installs it on every laptop, then the relay and the app on your phone.
 
 ## How it works
@@ -66,6 +67,17 @@ Sign in to the agents on each laptop: `claude auth login` for Claude Code (the C
 | `agent-deck pin` | Change the PIN |
 | `agent-deck stop` | Stop it, so no phone can connect |
 | `agent-deck autostart off` | Don't start when you sign in to Windows |
+
+## Calls
+
+Chats that run through Agent Deck give Claude one extra tool, `call_user` (`src/agents/claude.js`). Its description tells Claude to use it only when it needs you right now: you asked it to call, it's blocked on a decision that can't wait, or something is going wrong. When Claude calls:
+
+- The Android app rings like an incoming call, with your ringtone, until you answer, decline or a minute passes. Answer opens the chat that called.
+- A browser or iPhone gets an urgent notification that stays on screen, and the page rings while it's open.
+- WhatsApp, if connected, gets a message. WhatsApp's agent service only sends messages, so it can't ring.
+- Claude is told whether you answered, declined or missed it, and is asked not to call again for the same thing.
+
+A chat can call at most once every 3 minutes, and no more than 6 calls ring in an hour (`src/calls.js`). Each laptop's page in the app has a switch to turn calls off, and a button to ring your phone as a test. Codex and Gemini can't call yet.
 
 ## Updates
 

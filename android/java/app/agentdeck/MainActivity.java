@@ -55,6 +55,10 @@ public class MainActivity extends Activity {
     private void follow(Intent i) {
         String path = i.getStringExtra("path");
         if (path != null && "notice".equals(i.getAction())) { Page.go(this, path); return; }
+        // A call: Answer tells the agent and opens its chat; opening the app shows the page's call screen.
+        String call = i.getStringExtra("call");
+        if (call != null && "answer".equals(i.getAction())) { Ring.answered(this, call, true); return; }
+        if (call != null && "call".equals(i.getAction())) return;
         String link = i.getStringExtra("link");
         if (link == null) return;
         String to = Page.origin(link), now = Page.address(this);

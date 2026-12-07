@@ -47,6 +47,14 @@ To add another laptop, go to Laptops in the app and tap "Add laptop".
 A pairing code works once, for 10 minutes. For a new one, run:  agent-deck pair
 
 
+CALLS
+When Claude really needs you, it can ring your phone: tell it "call me when it's
+done", or it calls when it's stuck on a decision that can't wait. The Android
+app rings like a phone call; Answer opens the chat. In a browser or on iPhone
+you get an urgent notification instead. WhatsApp only gets a message, because
+it can't place calls for agents. To turn calls off, or ring your phone as a
+test, open Laptops, choose a laptop, and scroll to Calls.
+
 WHATSAPP (optional)
 In the app, open Laptops, choose a laptop, and scroll to WhatsApp. Add an agent
 in WhatsApp under Settings > Agents and paste its key. Each laptop needs its own

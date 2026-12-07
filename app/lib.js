@@ -60,7 +60,7 @@ function openSocket(url, me, { onEvent, onClose } = {}) {
 
 class Laptop {
   constructor(info) {
-    Object.assign(this, info, { state: 'connecting', chats: [], native: [], defaults: {}, alerts: {}, features: [], bio: false, tasks: [], terminals: [], agents: [], days: {}, status: null, items: new Map(), changes: new Map(), termListeners: new Set() });
+    Object.assign(this, info, { state: 'connecting', chats: [], native: [], defaults: {}, alerts: {}, calls: { on: true }, ringing: [], features: [], bio: false, tasks: [], terminals: [], agents: [], days: {}, status: null, items: new Map(), changes: new Map(), termListeners: new Set() });
     this.tries = 0;
   }
   connect() {
@@ -93,9 +93,10 @@ class Laptop {
     const s = await this.call('state');
     Object.assign(this, {
       chats: s.chats, native: s.native || [], defaults: s.defaults || {}, alerts: s.alerts || {}, bio: !!s.bio, tasks: s.tasks, terminals: s.terminals,
-      agents: s.agents, days: s.days, status: s.status, pushKey: s.pushKey, whatsapp: s.whatsapp, update: s.update || null, state: 'ready',
+      agents: s.agents, days: s.days, status: s.status, pushKey: s.pushKey, whatsapp: s.whatsapp, update: s.update || null, calls: s.calls || { on: true }, state: 'ready',
     });
     this.setName(s.device.name);
+    for (const c of s.ringing || []) if (!this.ringing.some((x) => x.id === c.id)) this.onEvent('call', c);
     this.call('visible', { on: shown() }).catch(() => {});
     for (const id of this.items.keys()) this.loadItems(id).catch(() => {});
     checkApp();
@@ -132,6 +133,9 @@ class Laptop {
     this[list] = i < 0 ? [...this[list], value] : this[list].map((x) => (x.id === value.id ? value : x));
   }
   onEvent(ev, d) {
+    if (ev === 'call') { this.ringing = [...this.ringing.filter((c) => c.id !== d.id), d]; ring(this, d); }
+    else if (ev === 'call.end') { this.ringing = this.ringing.filter((c) => c.id !== d.id); stopRinging(d.id); }
+    else if (ev === 'calls') this.calls = d;
     if (ev === 'notice') { if (APP && this.notify) APP.show(d.title, `${d.body} · ${this.name}`, `/chat/${this.id}/${d.chatId}`); return; }
     if (ev === 'chat') this.put('chats', d);
     else if (ev === 'task') this.put('tasks', d);
@@ -323,6 +327,45 @@ export async function sendFile(l, chatId, file, progress) {
 const BIO = 'agent-deck.bio'; // which laptops have a key behind the fingerprint; the keys stay in the phone's keystore
 export const bioReady = () => APP?.bioState?.() === 'ready';
 export const bioLaptops = () => JSON.parse(localStorage.getItem(BIO) || '[]').filter((id) => laptops.has(id));
+/* ---------- Calls: an agent rings the phone ---------- */
+// The Android app rings like a phone call. Elsewhere the page plays a ring while it's open, and the laptop also sends a notification.
+let tone = null;
+function ring(l, c) {
+  const title = `${c.agent} is calling`, body = `${c.reason} · ${l.name}`, path = `/chat/${l.id}/${c.chatId}`;
+  if (APP?.ring) APP.ring(c.id, title, body, path);
+  else if (APP) APP.show(title, body, path);
+  else {
+    showNotice(title, body, path);
+    navigator.vibrate?.([800, 400, 800, 400, 800]);
+    if (!tone) {
+      try {
+        const ctx = new AudioContext();
+        const beep = () => { for (const at of [0, 0.4]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 440 + at * 200; g.gain.value = 0.15; o.connect(g).connect(ctx.destination); o.start(ctx.currentTime + at); o.stop(ctx.currentTime + at + 0.3); } };
+        beep();
+        tone = { ctx, timer: setInterval(beep, 2000) };
+      } catch { /* this browser won't play sound before a tap */ }
+    }
+  }
+  changed();
+}
+function stopRinging(id) {
+  APP?.stopRing?.(id);
+  if (tone && ![...laptops.values()].some((l) => l.ringing.length)) { clearInterval(tone.timer); tone.ctx.close().catch(() => {}); tone = null; }
+  changed();
+}
+// Answer opens the chat that called; both tell the agent, which is waiting to hear.
+export async function answerCall(l, c, yes) {
+  l.ringing = l.ringing.filter((x) => x.id !== c.id);
+  stopRinging(c.id);
+  if (yes && c.chatId) location.hash = `/chat/${l.id}/${c.chatId}`;
+  await l.sock?.call('call.answer', { id: c.id, answer: yes }).catch(() => {});
+}
+// The Android app's own Answer and Decline buttons.
+window.callAnswered = (id, yes) => {
+  for (const l of laptops.values()) { const c = l.ringing.find((x) => x.id === id); if (c) return answerCall(l, c, !!yes); }
+  return null;
+};
+
 // The Android app is updated only when its own part changed: apk.json says which build the relay hands out.
 let apkWanted = 0;
 fetch('/apk.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : {})).then((a) => { apkWanted = Number(a.code) || 0; changed(); }, () => {});

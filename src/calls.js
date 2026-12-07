@@ -1,0 +1,54 @@
+// An agent can call you: your phone rings like a call until you answer, decline, or a minute passes.
+// The agent hears which, so it knows whether you're there.
+import { newId } from './store.js';
+import { clip } from './agents/rpc.js';
+
+const RING_FOR = 60_000;
+const SAME_CHAT_GAP = 3 * 60_000; // a chat can't call again within 3 minutes
+const PER_HOUR = 6; // and no more than 6 calls an hour in all
+
+export function createCalls({ allowed, ring, end }) {
+  const live = new Map(); // id -> the call, while it rings
+  const made = []; // { at, chatId }
+  const shown = ({ res, timer, ...c }) => c;
+
+  function finish(id, how) {
+    const c = live.get(id);
+    if (!c) return false;
+    live.delete(id);
+    clearTimeout(c.timer);
+    end({ id, how });
+    c.res(how);
+    return true;
+  }
+
+  async function call({ chat, agent, reason, test = false }) {
+    if (!allowed()) return 'Calls are turned off on this laptop, so the phone did not ring. Write what you need in the chat instead; it reaches their phone.';
+    const now = Date.now();
+    while (made.length && made[0].at < now - 3600_000) made.shift();
+    if (made.some((m) => m.chatId === chat.id && m.at > now - SAME_CHAT_GAP) || [...live.values()].some((c) => c.chatId === chat.id)) {
+      return 'You called them a moment ago, so the phone did not ring again. Write what you need in the chat; they will see it.';
+    }
+    if (made.length >= PER_HOUR) return `There were already ${PER_HOUR} calls this hour, so the phone did not ring. Write what you need in the chat instead.`;
+    made.push({ at: now, chatId: chat.id });
+    const id = `call_${newId()}`;
+    const how = new Promise((res) => {
+      const c = { id, chatId: test ? null : chat.id, chat: chat.title, agent, reason: clip(String(reason || 'needs you').trim(), 200), at: now, res };
+      c.timer = setTimeout(() => finish(id, 'missed'), RING_FOR);
+      live.set(id, c);
+      ring(shown(c));
+    });
+    return {
+      answered: 'They answered and are opening this chat now. Say what you need in your reply.',
+      declined: "They declined the call, so they can't talk now. Leave what you need in your reply; they'll read it later. Don't call again for the same thing.",
+      missed: "They didn't answer within a minute. Leave what you need in your reply; it reaches their phone. Don't call again for the same thing.",
+    }[await how];
+  }
+
+  return {
+    call,
+    answer: ({ id, answer }) => finish(id, answer ? 'answered' : 'declined'),
+    live: () => [...live.values()].map(shown),
+    endAll: () => { for (const id of [...live.keys()]) finish(id, 'missed'); },
+  };
+}

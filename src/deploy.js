@@ -36,13 +36,13 @@ export function relayExists(say) {
 }
 
 // Builds the relay and sends it. With quiet, nobody is there to sign in, so Cloudflare's saved sign-in has to work.
-export async function deploy(key, { quiet = false } = {}) {
+export async function deploy(key, { quiet = false, account = null } = {}) {
   needNode();
   const dir = path.join(HOME, 'relay');
   const report = path.join(HOME, 'relay-setup.txt');
   buildRelay(dir, crypto.createHash('sha256').update(key).digest('hex'));
   fs.rmSync(report, { force: true });
-  const env = { ...process.env, WRANGLER_OUTPUT_FILE_PATH: report, WRANGLER_SEND_METRICS: 'false', ...(quiet ? { CI: '1' } : {}) };
+  const env = { ...process.env, WRANGLER_OUTPUT_FILE_PATH: report, WRANGLER_SEND_METRICS: 'false', ...(quiet ? { CI: '1' } : {}), ...(account ? { CLOUDFLARE_ACCOUNT_ID: account } : {}) };
   const status = await new Promise((resolve) => {
     const c = spawn(`${WRANGLER} deploy`, { cwd: dir, shell: true, windowsHide: true, env, stdio: quiet ? ['ignore', 'pipe', 'pipe'] : 'inherit' });
     let out = '';
@@ -67,6 +67,16 @@ export async function deploy(key, { quiet = false } = {}) {
 // Other laptops never send it, because they may be signed in to a different account that has a relay of its own.
 export const ownsRelay = (relay = config().relay) => !!(relay && (relay.owner || relay.version));
 
+// A sign-in can cover several Cloudflare accounts, and without anyone to ask, wrangler can't pick one.
+// This finds the account that has the relay: the one where a worker called agent-deck exists.
+export function relayAccount() {
+  const env = { ...process.env, WRANGLER_SEND_METRICS: 'false' };
+  const who = spawnSync(`${WRANGLER} whoami`, { shell: true, encoding: 'utf8', windowsHide: true, env });
+  const ids = [...new Set(`${who.stdout}`.match(/\b[0-9a-f]{32}\b/g) || [])];
+  if (ids.length < 2) return ids[0] || null;
+  return ids.find((id) => spawnSync(`${WRANGLER} deployments list --name agent-deck --json`, { shell: true, encoding: 'utf8', windowsHide: true, env: { ...env, CLOUDFLARE_ACCOUNT_ID: id } }).status === 0) || null;
+}
+
 // After an update, the laptop that looks after the relay brings it, and the phone app it hands out, up to this version.
 export async function updateRelayQuietly() {
   const relay = config().relay;
@@ -74,7 +84,9 @@ export async function updateRelayQuietly() {
   const live = await relayVersion(relay.url);
   if (live === null) return { state: 'failed', error: "Couldn't reach the relay to check its version." };
   if (!newer(VERSION, live)) return { state: 'current', version: live };
-  const url = await deploy(relay.key, { quiet: true });
+  const account = relay.account || relayAccount();
+  if (account && account !== relay.account) saveConfig({ relay: { ...config().relay, account } });
+  const url = await deploy(relay.key, { quiet: true, account });
   if (url !== relay.url) return { state: 'failed', error: `Cloudflare is signed in to a different account here (${url}). On ${config().name}, run "agent-deck setup" and sign in with the account that has ${relay.url}.` };
   saveConfig({ relay: { ...config().relay, owner: true } });
   return { state: 'updated', version: VERSION };

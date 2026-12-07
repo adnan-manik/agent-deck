@@ -146,6 +146,9 @@ final class Page {
         @JavascriptInterface public void bioRemove(String id) { Fingerprint.remove(c, id); }
         @JavascriptInterface public String openFile(String name, String type, String base64) { return Shared.open(c, name, type, base64); }
 
+        @JavascriptInterface public void ring(String call, String title, String text, String path) { main.post(() -> Ring.start(c, call, title, text, path)); }
+        @JavascriptInterface public void stopRing(String call) { main.post(() -> Ring.stop(c, call)); }
+
         @JavascriptInterface public void show(String title, String text, String path) {
             main.post(() -> {
                 if (MainActivity.shown != null) return;

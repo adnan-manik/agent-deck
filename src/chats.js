@@ -23,7 +23,7 @@ const busy = (c) => c.status === 'working' || c.status === 'waiting';
 export const agentList = () => Object.entries(AGENTS).map(([id, a]) => ({ id, name: a.name, installed: !!a.find() }));
 export const agentName = (id) => AGENTS[id]?.name || id;
 
-export function createChats({ broadcast, notify, viewing = () => true, listening = () => true }) {
+export function createChats({ broadcast, notify, viewing = () => true, listening = () => true, callUser = null }) {
   const chats = new Map(readJson('chats.json', []).map((c) => [c.id, c]));
   let tasks = readJson('tasks.json', []);
   const days = readJson('days.json', {});
@@ -77,7 +77,9 @@ export function createChats({ broadcast, notify, viewing = () => true, listening
       if (it.state === 'running') it.state = 'stopped';
     }
     r = { items, idle: null, stopping: false };
-    r.adapter = AGENTS[chat.agent].create({ chat, emit: (type, data) => onEvent(chat, r, type, data) });
+    // An agent may ring the phone (see calls.js). The chat it calls from opens when you answer.
+    const call = callUser && ((reason) => callUser({ chat, agent: AGENTS[chat.agent].name, reason }));
+    r.adapter = AGENTS[chat.agent].create({ chat, emit: (type, data) => onEvent(chat, r, type, data), call });
     running.set(chat.id, r);
     return r;
   }
