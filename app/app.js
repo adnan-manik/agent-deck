@@ -1,7 +1,7 @@
 // The screens: home, chats, tasks, laptops, terminal, pairing.
 import { h, render } from '/vendor/preact.mjs';
 import { useState, useEffect, useRef, useLayoutEffect } from '/vendor/hooks.mjs';
-import { APP, RELAY, laptops, pairLaptop, pushSupported, pushOn, setPush, fetchFile, sendFile, toBase64, toDataUrl, bioReady, bioLaptops, bioUnlock, bioRemember, bioForget, appOutdated } from '/lib.js';
+import { APP, RELAY, laptops, pairLaptop, pushSupported, pushOn, setPush, fetchFile, sendFile, toBase64, toDataUrl, bioReady, bioLaptops, bioUnlock, bioRemember, bioForget, appOutdated, newApp } from '/lib.js';
 import { markdown } from '/md.js';
 import { html, Icon, Act, Danger, Sheet, Choice, Code, FolderPicker, useStore, ago, folderName, MODES, AGENTS, EFFORTS, modeName, noFolder, projectName } from '/ui.js';
 
@@ -54,6 +54,66 @@ function ChatRow({ l, x: c, many, short }) {
     <span class="side">${STATUS[c.status] ? html`<span class=${`state ${c.status}`}>${STATUS[c.status]}</span>` : html`<small>${ago(c.updatedAt)}</small>`}</span></a></li>`;
 }
 
+/* ---------- Updates: from GitHub, one tap for every laptop, the relay and the app ---------- */
+const newerThan = (a, b) => { // is version a newer than b?
+  const [x, y] = [a, b].map((v) => String(v || '0').split('.').map(Number));
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
+const names = (ls) => ls.map((l) => l.name).join(' and ');
+const BUSY = { downloading: 'Downloading', installing: 'Installing' };
+const working = (l) => l.allChats().some((c) => c.status === 'working');
+async function updateLaptops(ls) {
+  const busy = ls.filter(working);
+  if (busy.length && !confirm(`An agent is working on ${names(busy)}. Updating stops it. Update anyway?`)) return;
+  const failed = [];
+  await Promise.all(ls.map((l) => l.call('update.install').catch((e) => failed.push(`${l.name}: ${e.message}`))));
+  if (failed.length) throw new Error(failed.join('\n'));
+}
+function Notes({ u }) {
+  if (!u?.notes) return null;
+  return html`<details class="notes"><summary>What's new in ${u.latest}</summary><div class="reply doc">${markdown(u.notes)}</div></details>`;
+}
+function Updates({ list }) {
+  const ready = list.filter((l) => l.state === 'ready');
+  const latest = ready.map((l) => l.update?.latest).filter(Boolean).sort((a, b) => (newerThan(a, b) ? -1 : 1))[0];
+  const can = ready.filter((l) => l.update?.available && !BUSY[l.update.state]);
+  const busy = list.filter((l) => BUSY[l.update?.state]);
+  const old = ready.filter((l) => l.has('native') && !l.has('update') && latest && newerThan(latest, l.version));
+  const done = ready.filter((l) => l.update?.last);
+  const relay = ready.find((l) => l.update?.relay?.state === 'failed');
+  const failed = ready.filter((l) => l.update?.state === 'failed');
+  const notes = can.map((l) => l.update).find((u) => u.latest === latest);
+  return html`
+    ${newApp && html`<div class="card notice update"><b>The app was updated</b><small>Load the new version now. Anything you were typing is kept.</small>
+      <button type="button" class="btn main" onClick=${() => location.reload()}>Load it</button></div>`}
+    ${busy.map((l) => html`<div class="card notice update" key=${`busy ${l.id}`} role="status"><b>${BUSY[l.update.state]} ${l.update.to} on ${l.name}</b>
+      <small>${l.update.state === 'installing' ? "It goes offline for a minute or two while it installs, then comes back by itself." : 'Getting it from GitHub.'}</small></div>`)}
+    ${can.length > 0 && html`<div class="card notice update"><b>Agent Deck ${latest} is out</b>
+      <small>For ${names(can)}, which ${can.length === 1 ? 'has' : 'have'} ${[...new Set(can.map((l) => l.update.current))].join(' and ')}.${can.some((l) => l.update.owner) ? ' The relay and the app on your phone are updated too.' : ''}</small>
+      <${Notes} u=${notes} />
+      <${Act} class="btn main" run=${() => updateLaptops(can)}>Update ${can.length > 1 ? 'all' : ''}<//></div>`}
+    ${old.length > 0 && html`<div class="card notice"><b>Update Agent Deck on ${names(old)} once by hand</b><small>Run the new Install.cmd there. After that, it updates from here.</small></div>`}
+    ${failed.map((l) => html`<div class="card notice update" key=${`failed ${l.id}`}><b>${l.name} couldn't update</b><small>${l.update.error}</small>
+      <${Act} class="btn" run=${() => updateLaptops([l])}>Try again<//></div>`)}
+    ${done.map((l) => html`<div class="card notice update" key=${`done ${l.id}`}><b>${l.update.last.ok ? `${l.name} has Agent Deck ${l.update.last.to}` : `${l.name} couldn't update to ${l.update.last.to}`}</b>
+      ${!l.update.last.ok && html`<small>${l.update.last.error}</small>`}
+      <${Act} class="btn" run=${() => l.call('update.seen')}>OK<//></div>`)}
+    ${relay && html`<div class="card notice"><b>The relay wasn't updated</b><small>${relay.update.relay.error}</small></div>`}`;
+}
+function Version({ l }) {
+  const u = l.update;
+  if (!u) return null;
+  return html`<section><h2>Version</h2><div class="card version">
+    <p><b>Agent Deck ${u.current}</b><small>${u.available ? `${u.latest} is out.` : u.problem ? `Couldn't check: ${u.problem}` : u.checkedAt ? `The newest version. Checked ${ago(u.checkedAt)}${ago(u.checkedAt) === 'now' ? '' : ' ago'}.` : 'Checks GitHub every few hours.'}</small></p>
+    ${BUSY[u.state] && html`<p class="hint" role="status">${BUSY[u.state]} ${u.to}…</p>`}
+    ${u.state === 'failed' && html`<p class="error">${u.error}</p>`}
+    <${Notes} u=${u.available ? u : null} />
+    <div class="row">${u.available && !BUSY[u.state] && html`<${Act} class="btn main" run=${() => updateLaptops([l])}>Update to ${u.latest}<//>`}
+      <${Act} class="btn" run=${() => l.call('update.check')}>Check for updates<//></div>
+    <p class="hint">${u.owner ? 'This laptop also updates the relay, and with it the app on your phone.' : 'The laptop that set up the relay updates it, and with it the app on your phone.'}${' '}Updates come from <a href=${`https://github.com/${u.repo}/releases`} target="_blank" rel="noopener">github.com/${u.repo}</a>.</p></div></section>`;
+}
+
 /* ---------- Home ---------- */
 function Week({ list }) {
   const days = Array.from({ length: 7 }, (_, i) => {
@@ -94,8 +154,9 @@ function Home({ list, add }) {
     : ready ? 'All quiet' : list.some((l) => l.state === 'connecting') ? 'Connecting' : 'No laptop is online';
   const old = list.filter((l) => l.state === 'ready' && !l.has('native'));
   return html`<main class="page">
-    ${appOutdated() && html`<a class="card notice" href="/agent-deck.apk"><b>Update the Android app</b><small>This version can't use the fingerprint or open files. Tap to download the new one, then install it over this one.</small></a>`}
+    ${appOutdated() && html`<a class="card notice" href="/agent-deck.apk"><b>Update the Android app</b><small>A new version of the app itself is ready. Tap to download it, then install it over this one.</small></a>`}
     ${old.length > 0 && html`<div class="card notice"><b>Update Agent Deck on ${old.map((l) => l.name).join(' and ')}</b><small>Run the new Install.cmd there to get the desktop apps' chats, settings and files.</small></div>`}
+    <${Updates} list=${list} />
     <h1 class="hero">${headline}</h1>
     ${asks.map(({ l, chat, item }) => html`<${Request} key=${item.id} l=${l} chat=${chat} item=${item} showChat />`)}
     ${working.length > 0 && html`<section><h2>Working now</h2><ul class="list">${working.map((c) => html`<${ChatRow} key=${c.x.id} ...${c} many=${many} />`)}</ul></section>`}
@@ -602,6 +663,7 @@ function LaptopPage({ l }) {
       <${Alerts} l=${l} push=${push} setPushNow=${setPushState} />
       <${Fingerprint} l=${l} />
       ${l.whatsapp && html`<${WhatsApp} l=${l} />`}
+      <${Version} l=${l} />
       <section><h2>Paired phones</h2><ul class="list">${phones.map((p) => html`<li key=${p.id} class="item"><span class="grow"><b>${p.name}</b><small>${p.me ? 'This phone' : `Added ${new Date(p.added).toLocaleDateString()}`}</small></span>
         ${!p.me && html`<${Act} class="btn small" run=${async () => { await l.call('phones.remove', { id: p.id }); await reload(); }}>Remove<//>`}</li>`)}</ul>
         <${Act} class="btn wide" run=${async () => { await l.call('lock'); l.onEvent('locked'); }}>Lock Agent Deck now<//></section>`}

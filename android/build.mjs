@@ -33,5 +33,7 @@ try {
   run(path.join(build, `zipalign${exe}`), '-f', '4', at('app.apk'), at('aligned.apk'));
   if (!fs.existsSync(key)) run(path.join(TOOLS, 'OpenJDK/bin', `keytool${exe}`), '-genkeypair', '-keystore', key, '-storetype', 'PKCS12', '-storepass', 'agent-deck', '-alias', 'app', '-keyalg', 'RSA', '-keysize', '3072', '-validity', '20000', '-dname', 'CN=Agent Deck');
   run(java, '-jar', path.join(build, 'lib/apksigner.jar'), 'sign', '--ks', key, '--ks-pass', 'pass:agent-deck', '--v4-signing-enabled', 'false', '--out', path.join(HERE, '../app/agent-deck.apk'), at('aligned.apk'));
+  // The phone compares this with its own build, and offers the new app only when this changed.
+  fs.writeFileSync(path.join(HERE, '../app/apk.json'), JSON.stringify({ version, code }));
   console.log(`agent-deck.apk ${version}, ${Math.round(fs.statSync(path.join(HERE, '../app/agent-deck.apk')).size / 1024)} KB`);
 } finally { fs.rmSync(out, { recursive: true, force: true }); }

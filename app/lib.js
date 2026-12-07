@@ -93,11 +93,12 @@ class Laptop {
     const s = await this.call('state');
     Object.assign(this, {
       chats: s.chats, native: s.native || [], defaults: s.defaults || {}, alerts: s.alerts || {}, bio: !!s.bio, tasks: s.tasks, terminals: s.terminals,
-      agents: s.agents, days: s.days, status: s.status, pushKey: s.pushKey, whatsapp: s.whatsapp, state: 'ready',
+      agents: s.agents, days: s.days, status: s.status, pushKey: s.pushKey, whatsapp: s.whatsapp, update: s.update || null, state: 'ready',
     });
     this.setName(s.device.name);
     this.call('visible', { on: shown() }).catch(() => {});
     for (const id of this.items.keys()) this.loadItems(id).catch(() => {});
+    checkApp();
     changed();
   }
   async call(m, p) {
@@ -139,6 +140,7 @@ class Laptop {
     else if (ev === 'item') this.items.get(d.chatId)?.set(d.item.id, d.item);
     else if (ev === 'native') this.native = d;
     else if (ev === 'alerts') this.alerts = d;
+    else if (ev === 'update') { this.update = d; checkApp(); }
     else if (ev === 'items.reset') {
       if (this.items.has(d.chatId)) this.items.set(d.chatId, new Map(d.items.map((i) => [i.id, i])));
       this.changes.set(d.chatId, { changedAt: d.changedAt, elsewhere: d.elsewhere });
@@ -321,7 +323,23 @@ export async function sendFile(l, chatId, file, progress) {
 const BIO = 'agent-deck.bio'; // which laptops have a key behind the fingerprint; the keys stay in the phone's keystore
 export const bioReady = () => APP?.bioState?.() === 'ready';
 export const bioLaptops = () => JSON.parse(localStorage.getItem(BIO) || '[]').filter((id) => laptops.has(id));
-export const appOutdated = () => !!APP && !APP.bioState;
+// The Android app is updated only when its own part changed: apk.json says which build the relay hands out.
+let apkWanted = 0;
+fetch('/apk.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : {})).then((a) => { apkWanted = Number(a.code) || 0; changed(); }, () => {});
+const apkHere = () => (APP?.version ? Number(APP.version()) : 3000);
+export const appOutdated = () => !!APP && (!APP.bioState || apkHere() < apkWanted);
+
+// The app this page came with. When a laptop updates the relay, the phone offers to load the new one.
+const appVersion = () => fetch('/version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : {})).then((v) => v.version || null, () => null);
+const loadedApp = appVersion();
+export let newApp = false;
+let checkingApp = null;
+export function checkApp() {
+  if (checkingApp || newApp) return;
+  checkingApp = Promise.all([loadedApp, appVersion()]).then(([was, now]) => {
+    if (was && now && was !== now) { newApp = true; changed(); }
+  }).finally(() => { checkingApp = null; });
+}
 const bioAsk = (call) => new Promise((ok, no) => {
   window.bioDone = (json, error) => (json ? ok(JSON.parse(json)) : no(new Error(error || 'Not unlocked.')));
   call();

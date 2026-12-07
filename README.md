@@ -16,6 +16,7 @@ Agent Deck puts a small service on each laptop and an app on your phone. From th
 - **Fingerprint unlock** on Android, so you don't have to type the PIN every time.
 - **WhatsApp (optional).** Get an agent's questions on WhatsApp and reply there.
 - **Gemini CLI** chats can also be started from the phone.
+- **Updates in one tap.** Laptops check this repository's releases every few hours. The phone shows what's new, and **Update** installs it on every laptop, then the relay and the app on your phone.
 
 ## How it works
 
@@ -66,12 +67,26 @@ Sign in to the agents on each laptop: `claude auth login` for Claude Code (the C
 | `agent-deck stop` | Stop it, so no phone can connect |
 | `agent-deck autostart off` | Don't start when you sign in to Windows |
 
+## Updates
+
+Each laptop checks [the latest release](https://github.com/adnan-manik/agent-deck/releases/latest) a minute after it starts and every 6 hours after that. When a newer one is out, the phone's home screen says so, with the release notes. Tapping **Update**:
+
+1. Each laptop downloads `agent-deck-<version>.tgz` from the release and checks it against the SHA-256 checksum GitHub shows for it.
+2. A small installer (`src/installer.mjs`) runs on its own, stops the service, runs `npm install -g` on the download and starts the service again. The laptop is offline for a minute or two. `~/.agent-deck/updates/install.log` says what happened.
+3. The laptop that set up the relay sends the new relay to Cloudflare, using the sign-in Wrangler saved when you set it up. The relay then serves the new app, and the phone offers to load it. Other laptops never send the relay, because they may be signed in to a different Cloudflare account.
+4. The Android app is only reinstalled when its own part changed (`app/apk.json`). The phone then offers "Update the Android app", and Android asks you to confirm the install.
+
+Each laptop's page in the app shows its version, with **Check for updates**. A fork gets its updates from the repository named in its `package.json`.
+
+Laptops on 0.3.1 or older need one update by hand: run the new `Install.cmd`. After that, they update from the phone.
+
 ## Security
 
 - A paired phone with the PIN can do anything you can do on the laptop. If you lose the phone, run `agent-deck remove` on each laptop.
 - The relay can't read your messages, but it does serve the app itself, so protect your Cloudflare account with two-step login.
 - Everything the service keeps (PIN hash, phone keys, push keys, chats it started) lives in `~/.agent-deck` on the laptop and never goes into this repository.
 - WhatsApp is different: Meta can read those messages, and a reply there can approve an agent's step without the PIN.
+- Updates install whatever is released here, so only people who can publish releases on this repository can change what runs on your laptops. Each update starts only when you tap **Update**.
 
 ## Development
 
@@ -83,6 +98,16 @@ npm run test:relay   # the relay, in a local Worker (needs wrangler)
 To try the service without touching your real setup, point it at another folder and port: `AGENT_DECK_HOME` and `AGENT_DECK_PORT`. The tests also use `CLAUDE_CONFIG_DIR` and `AGENT_DECK_CODEX` to stand in for Claude Code and Codex.
 
 To rebuild the Android app, run `node android/build.mjs` with `ANDROID_TOOLS` set to a folder that has the Android SDK (build-tools 36, platform 34) and OpenJDK in it. The signing key is made on first build in `~/.agent-deck/android-key.p12`. Keep it, because Android only installs an update over an app signed with the same key.
+
+## Releasing
+
+1. Raise `version` in `package.json`, and add a `## <version>` section to [CHANGELOG.md](CHANGELOG.md). Its text becomes the release notes the phone shows.
+2. If anything in `android/` changed, run `node android/build.mjs`, so `app/apk.json` tells phones to reinstall the Android app.
+3. Commit and push to `main`, then run `npm run release`. It runs the tests, packs `agent-deck-<version>.tgz` and `agent-deck-setup.zip`, and publishes them as a GitHub release with `gh`.
+
+## License
+
+[MIT](LICENSE)
 
 ## Limits
 

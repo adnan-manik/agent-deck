@@ -1,8 +1,14 @@
 {
   "name": "agent-deck",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "description": "Run the coding agents on your laptops from your phone.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/adnan-manik/agent-deck.git"
+  },
+  "homepage": "https://github.com/adnan-manik/agent-deck#readme",
   "type": "module",
   "bin": {
     "agent-deck": "src/cli.js"
@@ -14,8 +20,9 @@
   ],
   "scripts": {
     "start": "node src/cli.js start",
-    "test": "node --test test/service.test.mjs test/whatsapp.test.mjs test/history.test.mjs test/native.test.mjs",
-    "test:relay": "node --test test/relay.test.mjs"
+    "test": "node --test test/service.test.mjs test/whatsapp.test.mjs test/history.test.mjs test/native.test.mjs test/update.test.mjs",
+    "test:relay": "node --test test/relay.test.mjs",
+    "release": "node scripts/release.mjs"
   },
   "engines": {
     "node": ">=20"

@@ -15,10 +15,11 @@ import { readFile, headers, ROOT } from './site.js';
 import { listFiles, readFile as readPiece, receive } from './files.js';
 import { listApps, openApp } from './apps.js';
 import { connectRelay } from './relay.js';
+import { createUpdates } from './update.js';
 
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 // What this laptop can do, so a newer phone app hides what an older laptop lacks.
-const FEATURES = ['native', 'settings', 'files', 'upload', 'apps', 'bio', 'alerts'];
+const FEATURES = ['native', 'settings', 'files', 'upload', 'apps', 'bio', 'alerts', 'update'];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.apk': 'application/vnd.android.package-archive', '.webmanifest': 'application/manifest+json' };
 const HEADERS = headers('wss://*.ts.net ws://localhost:* ws://127.0.0.1:*');
 
@@ -75,6 +76,7 @@ export function startServer() {
   } });
   const whatsapp = createWhatsApp({ chats, changed: (s) => broadcast('whatsapp', s) });
   const terms = createTerminals({ broadcast });
+  const updates = createUpdates({ changed: (u) => broadcast('update', u) });
   watchSystem((s) => broadcast('status', s));
 
   const device = () => ({ id: config().id, name: config().name, version: VERSION, features: FEATURES });
@@ -84,7 +86,7 @@ export function startServer() {
       await Promise.race([chats.freshen(), new Promise((r) => setTimeout(r, 4000))]); // the desktop apps' chats, if they come quickly
       return {
         device: device(), agents: agentList(), chats: chats.list(), native: chats.native(), defaults: chats.defaults(), tasks: chats.tasks(), days: chats.days(),
-        terminals: terms.list(), status: await status(), pushKey: pushKey(), whatsapp: whatsapp.status(), alerts: alerts(),
+        terminals: terms.list(), status: await status(), pushKey: pushKey(), whatsapp: whatsapp.status(), alerts: alerts(), update: updates.info(),
         bio: !!config().phones.find((p) => p.id === ws.phone.id)?.bio,
       };
     },
@@ -109,6 +111,7 @@ export function startServer() {
     'alerts.set': (p) => { saveConfig({ alerts: { ...config().alerts, online: !!p.online } }); broadcast('alerts', alerts()); return alerts(); },
     'task.add': (p) => chats.addTask(p), 'task.edit': (p) => chats.editTask(p), 'task.start': (p) => chats.startTask(p), 'task.remove': (p) => chats.removeTask(p),
     'term.open': (p, ws) => terms.open(p, ws.phone), 'term.read': (p) => terms.read(p), 'term.write': (p) => terms.write(p), 'term.resize': (p) => terms.resize(p), 'term.close': (p) => terms.close(p),
+    'update.check': () => updates.check(), 'update.install': (_, ws) => updates.install(ws.phone.name), 'update.seen': () => updates.seen(),
     power: (p, ws) => { audit(`power: ${p.action}`, ws.phone.name); return power(p.action); },
   };
 

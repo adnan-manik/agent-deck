@@ -24,11 +24,15 @@ YOUR OTHER LAPTOPS
 
 
 UPDATING
-Run the new Install.cmd on each laptop. Your chats, tasks and phones are kept.
-The first laptop you update also updates the relay, and with it the phone app.
-If it asks, sign in with the Cloudflare account the relay was set up with.
-On Android, the app then offers the new version: tap "Update the Android
-app", and install it over the old one.
+From 0.3.2 on, the app on your phone shows when a new version is out. Tap
+Update: every laptop installs it, and the laptop that set up the relay updates
+the relay and the app on your phone. Each laptop goes offline for a minute or
+two while it installs. If the Android app itself changed, the app then offers
+"Update the Android app": install it over the old one.
+
+Updating from 0.3.1 or older, or by hand: run the new Install.cmd on each
+laptop. Your chats, tasks and phones are kept. If it asks to update the relay,
+answer y and sign in with the Cloudflare account the relay was set up with.
 
 
 YOUR PHONE

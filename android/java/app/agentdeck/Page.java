@@ -125,6 +125,10 @@ final class Page {
         Bridge(Context c) { this.c = c; }
 
         @JavascriptInterface public boolean isShown() { return MainActivity.shown != null; }
+        /** Which build of this app is installed, so the page knows when the relay has a newer one. */
+        @JavascriptInterface public long version() {
+            try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).getLongVersionCode(); } catch (Exception e) { return 0; }
+        }
 
         @JavascriptInterface public void askToNotify() { main.post(() -> { if (MainActivity.shown != null) MainActivity.shown.askToNotify(); }); }
 

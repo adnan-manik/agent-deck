@@ -11,3 +11,4 @@ node_modules/
 android/out/
 .DS_Store
 Thumbs.db
+dist/
