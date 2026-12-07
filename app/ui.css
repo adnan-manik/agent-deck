@@ -125,6 +125,12 @@ li.item { cursor: default; }
 .question input:not(.input) { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent); }
 .question .input { color: var(--ink); }
 .settled { color: var(--soft); font-size: .875rem; }
+.request .settled { color: inherit; }
+.card.text { gap: 10px; }
+.card.text .from { color: var(--soft); font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reply-box { flex-wrap: nowrap; }
+.reply-box .input { flex: 1; min-width: 0; }
+.request .reply-box .input { color: var(--ink); }
 
 /* Status and charts */
 .laptop header { display: flex; align-items: center; gap: 10px; }

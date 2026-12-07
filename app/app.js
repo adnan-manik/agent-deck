@@ -46,6 +46,26 @@ function Request({ l, chat, item, showChat }) {
   </section>`;
 }
 
+/* ---------- Texts: what Claude sessions on the laptops send with their texting tools ---------- */
+const openText = (t) => t.ask && t.state === 'open';
+function TextCard({ l, t, many }) {
+  const [said, setSaid] = useState('');
+  const open = openText(t);
+  const send = async (text) => { await l.call(open ? 'text.answer' : 'text.reply', { id: t.id, text }); setSaid(''); };
+  return html`<section class=${open ? 'request' : 'card text'}>
+    <p class="from">${t.agent} in ${t.project || 'a session'}${many ? ` on ${l.name}` : ''} · ${ago(t.at)}</p>
+    ${t.title && html`<h3>${t.title}</h3>`}
+    <div class="reply doc">${markdown(t.body)}</div>
+    ${t.state === 'answered' && html`<p class="settled"><b>You answered:</b> ${t.answer}</p>`}
+    ${t.replies.map((r) => html`<p class="settled" key=${r.at}><b>You replied:</b> ${r.text}</p>`)}
+    ${t.state === 'ended' && html`<p class="settled">The session that asked has ended.</p>`}
+    ${open && t.options.length > 0 && html`<div class="row">${t.options.map((o) => html`<${Act} key=${o} run=${() => send(o)}>${o}<//>`)}</div>`}
+    ${t.state !== 'ended' && html`<div class="row reply-box"><input class="input" aria-label=${open ? 'Your answer' : 'Reply'} placeholder=${open ? (t.options.length ? 'Or type your answer' : 'Your answer') : 'Reply'}
+      value=${said} onInput=${(e) => setSaid(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && said.trim()) send(said); }} />
+      <${Act} class="btn main" disabled=${!said.trim()} run=${() => send(said)}>Send<//></div>`}
+  </section>`;
+}
+
 const Badge = ({ agent }) => html`<span class="agent" aria-hidden="true">${{ claude: 'Cl', codex: 'Cx', gemini: 'Ge' }[agent]}</span>`;
 
 function ChatRow({ l, x: c, many, short }) {
@@ -146,10 +166,15 @@ function Home({ list, add }) {
   const chats = all(list, 'chats');
   const many = list.length > 1;
   const asks = chats.flatMap(({ l, x }) => (l.state === 'ready' ? x.asks.map((item) => ({ l, chat: x, item })) : []));
+  const texts = list.flatMap((l) => (l.state === 'ready' ? l.texts.map((t) => ({ l, t })) : [])).sort((a, b) => b.t.at - a.t.at);
+  const questions = texts.filter(({ t }) => openText(t));
+  const day = Date.now() - 86_400_000;
+  const messages = texts.filter(({ t }) => !openText(t) && Math.max(t.at, t.answeredAt || 0, ...t.replies.map((r) => r.at)) > day).slice(0, 6);
+  const waiting = asks.length + questions.length;
   const working = chats.filter(({ l, x }) => l.state === 'ready' && x.status === 'working').sort(newest);
   const review = all(list, 'tasks').filter(({ x }) => x.status === 'review').sort(newest);
   const ready = list.some((l) => l.state === 'ready');
-  const headline = asks.length ? `${plural(asks.length, 'request')} waiting for you`
+  const headline = waiting ? `${plural(waiting, 'request')} waiting for you`
     : working.length ? `${plural(working.length, 'agent')} working`
     : ready ? 'All quiet' : list.some((l) => l.state === 'connecting') ? 'Connecting' : 'No laptop is online';
   const old = list.filter((l) => l.state === 'ready' && !l.has('native'));
@@ -159,9 +184,11 @@ function Home({ list, add }) {
     <${Updates} list=${list} />
     <h1 class="hero">${headline}</h1>
     ${asks.map(({ l, chat, item }) => html`<${Request} key=${item.id} l=${l} chat=${chat} item=${item} showChat />`)}
+    ${questions.map(({ l, t }) => html`<${TextCard} key=${t.id} l=${l} t=${t} many=${many} />`)}
+    ${messages.length > 0 && html`<section><h2>Messages</h2>${messages.map(({ l, t }) => html`<${TextCard} key=${t.id} l=${l} t=${t} many=${many} />`)}</section>`}
     ${working.length > 0 && html`<section><h2>Working now</h2><ul class="list">${working.map((c) => html`<${ChatRow} key=${c.x.id} ...${c} many=${many} />`)}</ul></section>`}
     ${review.length > 0 && html`<section><h2>Finished tasks to check</h2><ul class="list">${review.map((t) => html`<${TaskRow} key=${t.x.id} ...${t} many=${many} />`)}</ul></section>`}
-    ${ready && !asks.length && !working.length && html`<div class="row"><button type="button" class="btn main" onClick=${() => add('chat')}>Start a chat</button><button type="button" class="btn" onClick=${() => add('task')}>Add a task</button></div>`}
+    ${ready && !waiting && !working.length && html`<div class="row"><button type="button" class="btn main" onClick=${() => add('chat')}>Start a chat</button><button type="button" class="btn" onClick=${() => add('task')}>Add a task</button></div>`}
     <section><h2>Laptops</h2>${list.map((l) => html`<${LaptopCard} key=${l.id} l=${l} />`)}</section>
     ${ready && html`<${Week} list=${list} />`}</main>`;
 }
@@ -634,6 +661,12 @@ function Calls({ l }) {
     <p class="hint">${how}${l.whatsapp?.state === 'on' ? ' WhatsApp gets a message too.' : ''} You can also tell Claude "call me when it's done". It calls at most once every 3 minutes from a chat, and 6 times an hour.</p>
     ${l.calls.on && html`<${Act} class="btn wide" run=${() => l.call('calls.test')}><${Icon} name="phone" size="18" />Ring my phone now, as a test<//>`}</section>`;
 }
+function Texting({ l }) {
+  if (!l.has('texts')) return null;
+  return html`<section><h2>Texts from Claude</h2>
+    <label class="check"><input type="checkbox" checked=${l.texting.on} onChange=${(e) => l.call('texting.set', { on: e.target.checked }).then((r) => { l.texting = r; }, (err) => { e.target.checked = !e.target.checked; alert(err.message); })} />Let every Claude session on this laptop text me</label>
+    <p class="hint">Even sessions you started on the laptop, in the terminal or the desktop app, can message you, ask you something and hear your answer. They show on Home${l.whatsapp?.state === 'on' ? ', and on WhatsApp' : ''}. A session that's already open picks this up when it restarts.</p></section>`;
+}
 function CallScreen({ l, c }) {
   return html`<main class="calling" role="alertdialog" aria-labelledby="calling-who" aria-describedby="calling-why">
     <div class="who"><span class="ring-icon"><${Icon} name="phone" size="40" /></span>
@@ -680,6 +713,7 @@ function LaptopPage({ l }) {
       ${l.has('apps') && html`<${Apps} l=${l} />`}
       <${Alerts} l=${l} push=${push} setPushNow=${setPushState} />
       <${Calls} l=${l} />
+      <${Texting} l=${l} />
       <${Fingerprint} l=${l} />
       ${l.whatsapp && html`<${WhatsApp} l=${l} />`}
       <${Version} l=${l} />
@@ -830,7 +864,7 @@ function App() {
   if (page === 'term') return html`<${Terminal} key=${id} l=${l} id=${id} />`;
   const Page = { chats: Chats, tasks: Tasks, laptops: Laptops }[page] || Home;
   const tab = page === 'laptop' ? 'laptops' : page || '';
-  const asks = all(list, 'chats').reduce((n, { x }) => n + x.asks.length, 0);
+  const asks = all(list, 'chats').reduce((n, { x }) => n + x.asks.length, 0) + list.reduce((n, l) => n + l.texts.filter(openText).length, 0);
   return html`${page === 'laptop' ? html`<${LaptopPage} key=${lid} l=${l} />` : html`<${Page} list=${list} add=${setSheet} />`}
     <nav aria-label="Main">${TABS.map(([to, name, icon]) => html`<a key=${to} href=${`#/${to}`} aria-current=${tab === to ? 'page' : undefined}><${Icon} name=${icon} />${name}
       ${!to && asks > 0 && html`<span class="dot">${asks}<span class="sr"> waiting</span></span>`}</a>`)}</nav>

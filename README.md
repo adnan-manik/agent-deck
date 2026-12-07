@@ -16,6 +16,7 @@ Agent Deck puts a small service on each laptop and an app on your phone. From th
 - **Fingerprint unlock** on Android, so you don't have to type the PIN every time.
 - **WhatsApp (optional).** Get an agent's questions on WhatsApp and reply there.
 - **Gemini CLI** chats can also be started from the phone.
+- **Any Claude session can text you.** Sessions in the terminal or the desktop app, not just the ones you start from the phone, can message you, ask you something and hear your answer.
 - **Claude can call you.** When it really needs you, Claude rings your phone like a phone call: Answer opens the chat, and Claude hears whether you answered. Tell it "call me when it's done".
 - **Updates in one tap.** Laptops check this repository's releases every few hours. The phone shows what's new, and **Update** installs it on every laptop, then the relay and the app on your phone.
 
@@ -66,6 +67,21 @@ Sign in to the agents on each laptop: `claude auth login` for Claude Code (the C
 | `agent-deck pin` | Change the PIN |
 | `agent-deck stop` | Stop it, so no phone can connect |
 | `agent-deck autostart off` | Don't start when you sign in to Windows |
+| `agent-deck claude on|off` | Let every Claude session here text you, or stop it |
+
+## Texts from any Claude session
+
+The service adds a small MCP server, `src/mcp.js`, to Claude Code for every project (`claude mcp add --scope user agent-deck`), once. Every Claude session on the laptop then has five tools:
+
+| Tool | What it does |
+| --- | --- |
+| `notify` | Sends you a message. You can reply to it. |
+| `ask` | Asks a question, with choices if it has them, and waits for your answer (2 minutes unless it says otherwise). |
+| `wait_for_answer` | Keeps waiting for an answer. |
+| `inbox` | Reads what you wrote to it from the phone. Every other tool says when there's something new. |
+| `call` | Rings your phone, like the call below. |
+
+Messages and questions show on Home in the app, and on WhatsApp if it's connected. The tools reach the service on `127.0.0.1` with a key from `~/.agent-deck/local.key`, so web pages can't use them. Chats started from Agent Deck don't get these tools, because they already reach your phone. Turn it off under **Texts from Claude** on the laptop's page, or with `agent-deck claude off`.
 
 ## Calls
 

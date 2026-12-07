@@ -1,5 +1,12 @@
 # Changes
 
+## 0.3.5
+
+- **Any Claude session can text you, and hear your answer.** Not just chats started from Agent Deck: sessions in the terminal or the Claude desktop app too. Claude gets five tools: `notify` sends you a message, `ask` asks a question and waits for your answer, `wait_for_answer` keeps waiting, `inbox` reads what you wrote to it, and `call` rings your phone.
+- Messages and questions show on Home, with your answer or reply right there. Questions with choices get a button for each. WhatsApp, if connected, gets them too: reply with a number or your own words.
+- The service sets this up once, for every project, with `claude mcp add`. Turn it off on each laptop's page under **Texts from Claude**, or run `agent-deck claude off`.
+- A question from a session that has ended says so, instead of waiting forever.
+
 ## 0.3.4
 
 - **Agent Deck stands on its own.** Phones connect only through your relay. Tailscale is no longer used, and `agent-deck setup tailscale` is gone.

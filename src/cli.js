@@ -153,6 +153,13 @@ const commands = {
   },
   remove() { revoke(process.argv[3]); say('Removed.'); },
   autostart() { autostart(process.argv[3] !== 'off'); },
+  async claude() {
+    const on = process.argv[3] !== 'off';
+    const { connectClaude } = await import('./texting.js');
+    await connectClaude(on);
+    say(on ? 'Claude sessions on this laptop can now text you through Agent Deck. Sessions already open pick it up when they restart.'
+      : 'Claude sessions on this laptop can no longer text you through Agent Deck.');
+  },
   help() {
     say(`agent-deck setup            set a PIN, set up the relay, start, and pair your phone
 agent-deck relay            show the address and join code for your other laptops
@@ -162,7 +169,8 @@ agent-deck start            run in this window
 agent-deck pin              change the PIN
 agent-deck phones           list paired phones
 agent-deck remove <id>      remove a phone
-agent-deck autostart on|off start when you sign in to Windows`);
+agent-deck autostart on|off start when you sign in to Windows
+agent-deck claude on|off    let every Claude session here text you and hear your answer`);
   },
 };
 try { await (commands[process.argv[2]] || commands.help)(); } catch (e) { console.error(e.message); process.exitCode = 1; }

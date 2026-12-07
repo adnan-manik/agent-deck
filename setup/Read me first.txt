@@ -47,6 +47,13 @@ To add another laptop, go to Laptops in the app and tap "Add laptop".
 A pairing code works once, for 10 minutes. For a new one, run:  agent-deck pair
 
 
+TEXTS FROM CLAUDE
+Every Claude session on the laptop, even one you started in the terminal or the
+Claude desktop app, can text you, ask you something and hear your answer. They
+show on Home in the app, and on WhatsApp if it's connected. Agent Deck sets this
+up by itself. To turn it off, open Laptops, choose a laptop, and scroll to
+Texts from Claude, or run:  agent-deck claude off
+
 CALLS
 When Claude really needs you, it can ring your phone: tell it "call me when it's
 done", or it calls when it's stuck on a decision that can't wait. The Android
@@ -77,6 +84,7 @@ COMMANDS ON THE LAPTOP
   agent-deck remove <id>       remove a phone, for example a lost one
   agent-deck pin               change the PIN
   agent-deck autostart off     don't start when you sign in to Windows
+  agent-deck claude off        stop Claude sessions texting you
 
 
 WHAT YOU SEE ON THE PHONE

@@ -79,7 +79,7 @@ export function readReply(item, text) {
   return { choice: 'allow', answers };
 }
 
-export function createWhatsApp({ chats, changed }) {
+export function createWhatsApp({ chats, texts, changed }) {
   const saved = { offset: null, sent: {}, ...readJson('whatsapp.json', {}) }; // sent: WhatsApp message id -> what it was about
   const settings = () => config().whatsapp || {};
   let problem = null, polling = null, sending = Promise.resolve();
@@ -132,6 +132,15 @@ export function createWhatsApp({ chats, changed }) {
     const about = saved.sent[m.context?.id];
     if (!about) return say('Swipe right on one of my messages and reply to it, so I know which chat you mean.');
     try {
+      if (about.textId) { // a text from a Claude session: answers its question, or waits in its inbox
+        const t = texts.find(about.textId);
+        if (!t) return say('That message is gone.');
+        const open = t.ask && t.state === 'open';
+        const n = open && /^\d$/.test(text) ? t.options[Number(text) - 1] : null;
+        texts.reply({ id: t.id, text: n || text });
+        if (open) audit('answered on WhatsApp', t.project);
+        return say(open ? 'Answer sent.' : t.ask && t.state !== 'answered' ? 'Sent.' : 'Sent. It reads it when it next checks.');
+      }
       if (!about.requestId) {
         await chats.send({ id: about.chatId, text });
         audit('message from WhatsApp', about.chatId);
@@ -192,6 +201,12 @@ export function createWhatsApp({ chats, changed }) {
     },
     turn({ on }) { problem = null; set({ on: !!on }); poll(); return status(); },
     forget() { polling?.abort(); problem = null; saveConfig({ whatsapp: null }); changed(status()); return status(); },
+    // A text from a Claude session: the whole message, with its choices numbered.
+    text(t) {
+      const choices = t.options.map((o, i) => `${i + 1}. ${o}`).join('\n');
+      const how = t.ask ? `Reply to this message with ${t.options.length ? 'a number or ' : ''}your answer.` : 'Reply to this message to answer it.';
+      send([`*${t.agent} in ${t.project || 'a session'}*${t.title ? `\n_${t.title}_` : ''}`, format(t.body), choices, how].filter(Boolean).join('\n\n'), { textId: t.id });
+    },
     // `detail` is the request that is waiting, or the agent's last reply.
     notify(message, detail) {
       const text = detail?.kind === 'request' ? requestText(detail) : format(detail?.text || '');

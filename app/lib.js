@@ -60,7 +60,7 @@ function openSocket(url, me, { onEvent, onClose } = {}) {
 
 class Laptop {
   constructor(info) {
-    Object.assign(this, info, { state: 'connecting', chats: [], native: [], defaults: {}, alerts: {}, calls: { on: true }, ringing: [], features: [], bio: false, tasks: [], terminals: [], agents: [], days: {}, status: null, items: new Map(), changes: new Map(), termListeners: new Set() });
+    Object.assign(this, info, { state: 'connecting', chats: [], native: [], defaults: {}, alerts: {}, calls: { on: true }, ringing: [], texts: [], texting: { on: false }, features: [], bio: false, tasks: [], terminals: [], agents: [], days: {}, status: null, items: new Map(), changes: new Map(), termListeners: new Set() });
     this.tries = 0;
   }
   connect() {
@@ -93,7 +93,7 @@ class Laptop {
     const s = await this.call('state');
     Object.assign(this, {
       chats: s.chats, native: s.native || [], defaults: s.defaults || {}, alerts: s.alerts || {}, bio: !!s.bio, tasks: s.tasks, terminals: s.terminals,
-      agents: s.agents, days: s.days, status: s.status, pushKey: s.pushKey, whatsapp: s.whatsapp, update: s.update || null, calls: s.calls || { on: true }, state: 'ready',
+      agents: s.agents, days: s.days, status: s.status, pushKey: s.pushKey, whatsapp: s.whatsapp, update: s.update || null, calls: s.calls || { on: true }, texts: s.texts || [], texting: s.texting || { on: false }, state: 'ready',
     });
     this.setName(s.device.name);
     for (const c of s.ringing || []) if (!this.ringing.some((x) => x.id === c.id)) this.onEvent('call', c);
@@ -136,7 +136,10 @@ class Laptop {
     if (ev === 'call') { this.ringing = [...this.ringing.filter((c) => c.id !== d.id), d]; ring(this, d); }
     else if (ev === 'call.end') { this.ringing = this.ringing.filter((c) => c.id !== d.id); stopRinging(d.id); }
     else if (ev === 'calls') this.calls = d;
-    if (ev === 'notice') { if (APP && this.notify) APP.show(d.title, `${d.body} · ${this.name}`, `/chat/${this.id}/${d.chatId}`); return; }
+    if (ev === 'notice') { if (APP && this.notify) APP.show(d.title, `${d.body} · ${this.name}`, d.text ? '/' : `/chat/${this.id}/${d.chatId}`); return; }
+    if (ev === 'text') this.put('texts', d);
+    else if (ev === 'texts') this.texts = d;
+    else if (ev === 'texting') this.texting = d;
     if (ev === 'chat') this.put('chats', d);
     else if (ev === 'task') this.put('tasks', d);
     else if (ev === 'chat.gone') { this.chats = this.chats.filter((c) => c.id !== d.id); this.items.delete(d.id); }
@@ -152,7 +155,7 @@ class Laptop {
     else if (ev === 'delta') { const it = this.items.get(d.chatId)?.get(d.id); if (it) it.text += d.text; }
     else if (ev === 'status' || ev === 'days' || ev === 'whatsapp') this[ev] = d;
     else if (ev === 'device') this.setName(d.name);
-    else if (ev === 'locked') { this.state = 'locked'; this.items.clear(); this.chats = []; this.native = []; this.tasks = []; }
+    else if (ev === 'locked') { this.state = 'locked'; this.items.clear(); this.chats = []; this.native = []; this.tasks = []; this.texts = []; }
     else if (ev === 'term' || ev === 'term.gone') {
       for (const f of this.termListeners) f(ev, d);
       if (ev === 'term') return;

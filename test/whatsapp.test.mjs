@@ -82,6 +82,26 @@ test('questions, answers, replies and follow-ups all work from WhatsApp', async 
   assert.ok(items.some((i) => i.kind === 'user' && i.text === 'one more thing'));
 });
 
+test('a question from a Claude session can be answered with a number on WhatsApp', async () => {
+  const key = fs.readFileSync(path.join(s.home, 'local.key'), 'utf8').trim();
+  const local = (body) => fetch(`http://127.0.0.1:${s.port}/local`, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: JSON.stringify({ session: 'a', pid: process.pid, project: 'shop', agent: 'Claude', ...body }) }).then((r) => r.json());
+  const before = sent.length;
+  const { id } = await local({ method: 'ask', body: 'Which payment provider?', options: ['Stripe', 'PayPal'] });
+  const q = await message(/Which payment provider/, before);
+  assert.ok(q.text.body.startsWith('*Claude in shop*'));
+  assert.ok(q.text.body.includes('1. Stripe\n2. PayPal'));
+  const answered = local({ method: 'wait', id, ms: 10_000 });
+  write('2', q);
+  assert.deepEqual(await answered, { state: 'answered', answer: 'PayPal' });
+  await message(/Answer sent/, before);
+
+  // A later reply to it isn't an answer any more; it waits in the session's inbox. (WhatsApp allows 12 sends a minute, so no more messages here.)
+  write('Thanks, now use it in production', q);
+  let messages = [];
+  for (let i = 0; i < 50 && !messages.length; i++) { await new Promise((r) => setTimeout(r, 100)); ({ messages } = await local({ method: 'inbox' })); }
+  assert.deepEqual(messages.map((m) => m.text), ['Thanks, now use it in production']);
+});
+
 test('if another program takes over the key, Agent Deck stops and says so', async () => {
   takenOver = true;
   write('wake up the waiting check');

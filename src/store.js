@@ -73,3 +73,12 @@ export function cleanEnv() {
   for (const k of Object.keys(env)) if (/^(CLAUDE|ANTHROPIC_|AGENT_DECK)/i.test(k) && k !== 'ANTHROPIC_API_KEY') delete env[k];
   return env;
 }
+
+// A secret that lets this laptop's own programs (the texting tools in mcp.js) reach the service.
+// Made once and never changed, so sessions that are open during an update keep working.
+export function localKey() {
+  const file = path.join(HOME, 'local.key');
+  try { return fs.readFileSync(file, 'utf8').trim(); } catch { /* not made yet */ }
+  const key = crypto.randomBytes(32).toString('hex');
+  try { fs.writeFileSync(file, key, { flag: 'wx', mode: 0o600 }); return key; } catch { return fs.readFileSync(file, 'utf8').trim(); }
+}

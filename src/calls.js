@@ -10,7 +10,7 @@ const PER_HOUR = 6; // and no more than 6 calls an hour in all
 export function createCalls({ allowed, ring, end }) {
   const live = new Map(); // id -> the call, while it rings
   const made = []; // { at, chatId }
-  const shown = ({ res, timer, ...c }) => c;
+  const shown = ({ res, timer, key, ...c }) => c;
 
   function finish(id, how) {
     const c = live.get(id);
@@ -22,22 +22,31 @@ export function createCalls({ allowed, ring, end }) {
     return true;
   }
 
-  async function call({ chat, agent, reason, test = false }) {
-    if (!allowed()) return 'Calls are turned off on this laptop, so the phone did not ring. Write what you need in the chat instead; it reaches their phone.';
+  // `outside`: a session that wasn't started from Agent Deck, so there's no chat to open, and it reaches the phone with its texting tools.
+  async function call({ chat, agent, reason, test = false, outside = false }) {
+    const write = outside ? 'Text them what you need with notify or ask instead' : 'Write what you need in the chat instead; it reaches their phone';
+    if (!allowed()) return `Calls are turned off on this laptop, so the phone did not ring. ${write}.`;
     const now = Date.now();
     while (made.length && made[0].at < now - 3600_000) made.shift();
-    if (made.some((m) => m.chatId === chat.id && m.at > now - SAME_CHAT_GAP) || [...live.values()].some((c) => c.chatId === chat.id)) {
-      return 'You called them a moment ago, so the phone did not ring again. Write what you need in the chat; they will see it.';
+    if (made.some((m) => m.chatId === chat.id && m.at > now - SAME_CHAT_GAP) || [...live.values()].some((c) => c.key === chat.id)) {
+      return `You called them a moment ago, so the phone did not ring again. ${write}.`;
     }
-    if (made.length >= PER_HOUR) return `There were already ${PER_HOUR} calls this hour, so the phone did not ring. Write what you need in the chat instead.`;
+    if (made.length >= PER_HOUR) return `There were already ${PER_HOUR} calls this hour, so the phone did not ring. ${write}.`;
     made.push({ at: now, chatId: chat.id });
     const id = `call_${newId()}`;
     const how = new Promise((res) => {
-      const c = { id, chatId: test ? null : chat.id, chat: chat.title, agent, reason: clip(String(reason || 'needs you').trim(), 200), at: now, res };
+      const c = { id, key: chat.id, chatId: test || outside ? null : chat.id, chat: chat.title, agent, reason: clip(String(reason || 'needs you').trim(), 200), at: now, res };
       c.timer = setTimeout(() => finish(id, 'missed'), RING_FOR);
       live.set(id, c);
       ring(shown(c));
     });
+    if (outside) {
+      return {
+        answered: 'They answered. Ask what you need with ask, which waits for their answer.',
+        declined: "They declined the call, so they can't talk now. Text what you need with notify; they'll read it later. Don't call again for the same thing.",
+        missed: "They didn't answer within a minute. Text what you need with notify. Don't call again for the same thing.",
+      }[await how];
+    }
     return {
       answered: 'They answered and are opening this chat now. Say what you need in your reply.',
       declined: "They declined the call, so they can't talk now. Leave what you need in your reply; they'll read it later. Don't call again for the same thing.",

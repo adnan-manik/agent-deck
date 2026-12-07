@@ -1,10 +1,11 @@
 // Answers the phone app. Phones arrive through the relay; the server itself only listens on this machine.
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
-import { config, saveConfig, writeJson, PORT, audit } from './store.js';
+import { config, saveConfig, writeJson, PORT, audit, localKey } from './store.js';
 import * as auth from './auth.js';
 import { createChats, agentList } from './chats.js';
 import { createTerminals } from './terminal.js';
@@ -17,10 +18,13 @@ import { listApps, openApp } from './apps.js';
 import { connectRelay } from './relay.js';
 import { createUpdates } from './update.js';
 import { createCalls } from './calls.js';
+import { createTexts } from './texts.js';
+import { texting, connectClaude } from './texting.js';
+import { clip } from './agents/rpc.js';
 
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 // What this laptop can do, so a newer phone app hides what an older laptop lacks.
-const FEATURES = ['native', 'settings', 'files', 'upload', 'apps', 'bio', 'alerts', 'update', 'calls'];
+const FEATURES = ['native', 'settings', 'files', 'upload', 'apps', 'bio', 'alerts', 'update', 'calls', 'texts'];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.apk': 'application/vnd.android.package-archive', '.webmanifest': 'application/manifest+json' };
 const HEADERS = headers('ws://localhost:* ws://127.0.0.1:*');
 
@@ -90,7 +94,17 @@ Open Agent Deck to answer, or reply here.` });
     // The Android app shows its own notifications. Like the others, these arrive while Agent Deck is locked and never include code.
     for (const ws of sockets) if (ws.phone && !watching(ws.phone.id)) send(ws, { ev: 'notice', data: m });
   } });
-  const whatsapp = createWhatsApp({ chats, changed: (s) => broadcast('whatsapp', s) });
+  // Texts from Claude sessions on this laptop, including ones not started from Agent Deck (see mcp.js).
+  const texts = createTexts({
+    changed: (t) => broadcast('text', t),
+    sent(t) {
+      const m = { title: `${t.agent} in ${t.project || 'a session'}${t.ask ? ' asks' : ''}`, body: clip(t.title || t.body, 180), kind: t.ask ? 'ask' : 'text', text: t.id, chatId: null };
+      sendPush(m, watching);
+      whatsapp.text(t);
+      for (const ws of sockets) if (ws.phone && !watching(ws.phone.id)) send(ws, { ev: 'notice', data: m });
+    },
+  });
+  const whatsapp = createWhatsApp({ chats, texts, changed: (s) => broadcast('whatsapp', s) });
   const terms = createTerminals({ broadcast });
   const updates = createUpdates({ changed: (u) => broadcast('update', u), shutdown: () => stop() });
   watchSystem((s) => broadcast('status', s));
@@ -104,6 +118,7 @@ Open Agent Deck to answer, or reply here.` });
       return {
         device: device(), agents: agentList(), chats: chats.list(), native: chats.native(), defaults: chats.defaults(), tasks: chats.tasks(), days: chats.days(),
         terminals: terms.list(), status: await status(), pushKey: pushKey(), whatsapp: whatsapp.status(), alerts: alerts(), update: updates.info(), calls: callSettings(), ringing: calls.live(),
+        texts: texts.list(), texting: texting(),
         bio: !!config().phones.find((p) => p.id === ws.phone.id)?.bio,
       };
     },
@@ -131,6 +146,10 @@ Open Agent Deck to answer, or reply here.` });
     // Rings this phone and any other, the way an agent would. It doesn't wait for the answer.
     'calls.test': (_, ws) => { calls.call({ chat: { id: 'test', title: '' }, agent: 'Agent Deck', reason: 'This is a test call', test: true }).catch(() => {}); audit('test call', ws.phone.name); },
     'calls.set': (p) => { saveConfig({ calls: { ...config().calls, on: !!p.on } }); broadcast('calls', callSettings()); return callSettings(); },
+    'text.answer': (p, ws) => { texts.answer(p); audit('answered a question from the phone', ws.phone.name); },
+    'text.reply': (p) => { texts.reply(p); },
+    'texts.clear': () => { const left = texts.clear(); broadcast('texts', left); },
+    'texting.set': async (p) => { const t = await connectClaude(!!p.on); broadcast('texting', t); return t; },
     'update.check': () => updates.check(), 'update.install': (_, ws) => updates.install(ws.phone.name), 'update.seen': () => updates.seen(),
     power: (p, ws) => { audit(`power: ${p.action}`, ws.phone.name); return power(p.action); },
   };
@@ -169,8 +188,34 @@ Open Agent Deck to answer, or reply here.` });
     });
   }
 
+  // The texting tools (mcp.js) of the Claude sessions on this laptop. Never a web page: those send an Origin, and can't read the key.
+  async function local(req, res) {
+    const done = (code, data) => { if (!res.writableEnded) res.writeHead(code, { 'Content-Type': 'application/json' }).end(JSON.stringify(data)); };
+    const given = Buffer.from(String(req.headers.authorization || '').replace(/^Bearer /, ''));
+    const key = Buffer.from(localKey());
+    if (req.headers.origin || given.length !== key.length || !crypto.timingSafeEqual(given, key)) return done(403, { error: 'Not allowed' });
+    let body = '';
+    for await (const chunk of req) { body += chunk; if (body.length > 64 * 1024) return done(413, { error: 'That message is too long.' }); }
+    let p;
+    try { p = JSON.parse(body); } catch { return done(400, { error: 'Bad request' }); }
+    try {
+      if (p.method === 'notify' || p.method === 'ask') return done(200, { id: texts.add({ ...p, ask: p.method === 'ask' }).id });
+      if (p.method === 'wait') {
+        const t = await texts.wait(String(p.id), Math.min(Math.max(Number(p.ms) || 0, 0), 110_000), (f) => res.on('close', f));
+        return done(200, { state: t.state, answer: t.answer || null });
+      }
+      if (p.method === 'inbox') return done(200, { messages: texts.inbox(String(p.session), { peek: !!p.peek }) });
+      if (p.method === 'call') {
+        const said = await calls.call({ chat: { id: `session:${p.session}`, title: String(p.project || '') }, agent: String(p.agent || 'Claude'), reason: p.reason, outside: true });
+        return done(200, { said });
+      }
+      done(404, { error: 'Unknown request' });
+    } catch (e) { done(400, { error: e.message }); }
+  }
+
   const server = http.createServer((req, res) => {
     if (!hostAllowed(req)) return res.writeHead(403).end('Not allowed');
+    if (req.method === 'POST' && req.url === '/local') return local(req, res).catch(() => res.end());
     if (req.method !== 'GET') return res.writeHead(405).end();
     try { serveFile(req, res); } catch { res.writeHead(400).end(); }
   });
@@ -196,9 +241,14 @@ Open Agent Deck to answer, or reply here.` });
   return new Promise((resolve, reject) => {
     server.once('error', (e) => reject(e.code === 'EADDRINUSE' ? new Error(`Agent Deck is already running (port ${PORT} is in use).`) : e));
     server.listen(PORT, '127.0.0.1', () => {
+      localKey(); // so the texting tools find it before anything is sent
       const note = (relay) => writeJson('service.json', { pid: process.pid, relay });
       note();
       if (config().relay) connectRelay(accept, note);
+      // The real install gives Claude Code the texting tools once, unless they were turned off. Tests use a home of their own and never do.
+      if (!process.env.AGENT_DECK_HOME && config().texting === undefined) {
+        connectClaude(true).then((t) => broadcast('texting', t), (e) => audit('texting not set up', e.message));
+      }
       // "This laptop is on", by WhatsApp and web push. The phone app also hears it from the relay.
       if (config().alerts?.online) {
         const m = { title: `${config().name} is on`, body: 'Agent Deck is running', kind: 'online' };
