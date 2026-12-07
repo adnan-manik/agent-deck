@@ -1,0 +1,91 @@
+AGENT DECK
+Run the coding agents on your laptops from your phone.
+
+
+YOUR FIRST LAPTOP
+1. Unzip this folder and double-click Install.cmd. If Windows warns about it,
+   choose "More info", then "Run anyway".
+2. Choose a PIN. You'll type it on your phone.
+3. When it asks if Agent Deck is already set up on another laptop, answer n.
+   If your Cloudflare account already has a relay, it stops and asks you to type
+   "replace". Don't, unless you mean to cut off the laptops that use it.
+4. A browser page opens for Cloudflare. Sign in or make a free account, and
+   choose Allow. If it then asks to register a workers.dev subdomain, say yes
+   and pick any name.
+5. The installer shows a QR code. A new relay can take a few minutes first.
+
+This laptop needs Node.js 22.12 or newer (https://nodejs.org).
+
+
+YOUR OTHER LAPTOPS
+1. On the first laptop, run:  agent-deck relay
+   It shows an address and a join code.
+2. Run Install.cmd on the other laptop, answer y, and type them in.
+
+
+UPDATING
+Run the new Install.cmd on each laptop. Your chats, tasks and phones are kept.
+The first laptop you update also updates the relay, and with it the phone app.
+If it asks, sign in with the Cloudflare account the relay was set up with.
+On Android, the app then offers the new version: tap "Update the Android
+app", and install it over the old one.
+
+
+YOUR PHONE
+Scan the QR code with the camera.
+  Android: tap "Download and install", then go back to the page and tap "Open
+           the app and pair". Your phone may warn that the app isn't from the
+           Play Store.
+  iPhone:  tap Share in Safari, then "Add to Home Screen". Open Agent Deck from
+           the home screen and type the pairing code.
+To add another laptop, go to Laptops in the app and tap "Add laptop".
+
+A pairing code works once, for 10 minutes. For a new one, run:  agent-deck pair
+
+
+WHATSAPP (optional)
+In the app, open Laptops, choose a laptop, and scroll to WhatsApp. Add an agent
+in WhatsApp under Settings > Agents and paste its key. Each laptop needs its own
+agent. Don't use the one Phone Bridge uses. Not every country has this yet.
+
+
+SIGN IN TO YOUR AGENTS (on each laptop)
+  Claude Code:  claude auth login
+                (the Claude desktop app signs in separately, so do this too)
+  Codex:        install the Codex app and sign in there
+  Gemini CLI:   npm install -g @google/gemini-cli   then run  gemini
+
+
+COMMANDS ON THE LAPTOP
+  agent-deck pair              new pairing code
+  agent-deck relay             address and join code for your other laptops
+  agent-deck stop              stop it, so no phone can connect
+  agent-deck setup             start it again
+  agent-deck setup tailscale   connect through Tailscale instead
+  agent-deck phones            list paired phones
+  agent-deck remove <id>       remove a phone, for example a lost one
+  agent-deck pin               change the PIN
+  agent-deck autostart off     don't start when you sign in to Windows
+
+
+WHAT YOU SEE ON THE PHONE
+- Chats: every Claude Code and Codex chat on each laptop, also the ones from
+  the desktop apps, grouped by laptop, then app, then project. Messages you send
+  carry on the same chat; the desktop app shows them after you reopen the chat.
+- Tap the line under a chat's name to pick the model, effort and what the agent
+  may do. "Auto" gets on with safe steps and only asks about risky ones.
+- Tap a run of steps to see each one. Tap a step that touched a file to open it.
+- Fingerprint: after you type your PIN, tick "Use my fingerprint next time".
+- Laptops > a laptop > "Tell me when this laptop turns on".
+
+
+GOOD TO KNOW
+- A paired phone with the PIN can do anything you can do on the laptop. If you
+  lose the phone, run "agent-deck remove" on each laptop.
+- What you and your agents write is encrypted between phone and laptop, so the
+  relay passes it on without being able to read it. The app itself also comes
+  from the relay, so protect your Cloudflare account with two-step login.
+- WhatsApp is different: Meta can read those messages, and a reply there can
+  approve an agent's step without the PIN.
+- The laptop must be on. Agent Deck keeps it awake while an agent works, but
+  closing the lid can still put it to sleep.

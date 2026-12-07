@@ -1,0 +1,357 @@
+// Connections to the laptops, and the data each one sends.
+import { SealedSocket } from '/secure.js';
+
+export const APP = window.AgentDeckApp; // set inside the Android app
+export const RELAY = !!document.querySelector('meta[name=agent-deck-relay]');
+const KEY = 'agent-deck.laptops';
+const shown = () => (APP ? APP.isShown() : !document.hidden);
+export const laptops = new Map();
+const listeners = new Set();
+let queued = false;
+export function changed() {
+  if (queued) return;
+  queued = true;
+  setTimeout(() => { queued = false; for (const f of [...listeners]) f(); }, 30);
+}
+export const subscribe = (f) => { listeners.add(f); return () => listeners.delete(f); };
+const save = () => localStorage.setItem(KEY, JSON.stringify([...laptops.values()].map(({ id, name, url, token, phone, notify, online }) => ({ id, name, url, token, phone, notify, online }))));
+// A notification from the phone itself: the Android app's own, or the browser's when allowed.
+export function showNotice(title, body, path) {
+  if (APP) return APP.show(title, body, path);
+  if (window.Notification?.permission === 'granted' && document.hidden) new Notification(title, { body, icon: '/icon-192.png' });
+}
+
+const WRONG_CODE = 'That code is not right, or it was already used. Run "agent-deck pair" on the laptop to get a new one.';
+function openSocket(url, me, { onEvent, onClose } = {}) {
+  const address = url.replace(/^http/, 'ws');
+  const ws = RELAY ? new SealedSocket(address, me) : new WebSocket(`${address}/`);
+  const waiting = new Map();
+  let next = 1;
+  const ready = new Promise((resolve, reject) => {
+    ws.onopen = resolve;
+    ws.onerror = (e) => reject(new Error(e.code === 4003 ? WRONG_CODE : RELAY ? "Can't reach that laptop. Check the code, and that the laptop is on and online."
+      : "Can't reach that laptop. Check that it's on and that Tailscale is connected on both devices."));
+  });
+  ready.catch(() => {});
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.ev) return onEvent?.(m.ev, m.data);
+    const w = waiting.get(m.id);
+    waiting.delete(m.id);
+    if (!w) return;
+    if (m.e) w.reject(Object.assign(new Error(m.e), { code: m.code }));
+    else w.resolve(m.r);
+  };
+  ws.onclose = (e) => {
+    for (const w of waiting.values()) w.reject(new Error(e.code === 4003 ? WRONG_CODE : 'The connection to the laptop dropped. Try again.'));
+    waiting.clear();
+    onClose?.(e);
+  };
+  return {
+    ws, ready,
+    call: (m, p = {}) => new Promise((resolve, reject) => {
+      if (ws.readyState !== 1) return reject(new Error("This laptop isn't connected right now."));
+      const id = next++;
+      waiting.set(id, { resolve, reject });
+      ws.send(JSON.stringify({ id, m, p }));
+    }),
+  };
+}
+
+class Laptop {
+  constructor(info) {
+    Object.assign(this, info, { state: 'connecting', chats: [], native: [], defaults: {}, alerts: {}, features: [], bio: false, tasks: [], terminals: [], agents: [], days: {}, status: null, items: new Map(), changes: new Map(), termListeners: new Set() });
+    this.tries = 0;
+  }
+  connect() {
+    clearTimeout(this.retry);
+    if (this.sock && this.sock.ws.readyState < 2) return;
+    const s = (this.sock = openSocket(this.url, { id: this.phone, token: this.token }, {
+      onEvent: (ev, d) => this.onEvent(ev, d),
+      onClose: (e) => {
+        if (this.sock !== s) return;
+        if (e.code === 4001) this.state = 'unpaired';
+        if (this.state !== 'unpaired') {
+          this.state = 'offline';
+          this.waitOnline();
+          this.retry = setTimeout(() => this.connect(), Math.min(15_000, 1000 * 2 ** this.tries++));
+        }
+        changed();
+      },
+    }));
+    s.ready.then(async () => {
+      const r = await s.call('hello', { token: this.token });
+      this.tries = 0;
+      this.features = r.device.features || [];
+      this.version = r.device.version || '0.2';
+      this.setName(r.device.name);
+      this.stopWaiting();
+      if (r.locked) { this.state = 'locked'; changed(); } else await this.load();
+    }).catch((e) => { if (e.code === 'unpaired') { this.state = 'unpaired'; changed(); } });
+  }
+  async load() {
+    const s = await this.call('state');
+    Object.assign(this, {
+      chats: s.chats, native: s.native || [], defaults: s.defaults || {}, alerts: s.alerts || {}, bio: !!s.bio, tasks: s.tasks, terminals: s.terminals,
+      agents: s.agents, days: s.days, status: s.status, pushKey: s.pushKey, whatsapp: s.whatsapp, state: 'ready',
+    });
+    this.setName(s.device.name);
+    this.call('visible', { on: shown() }).catch(() => {});
+    for (const id of this.items.keys()) this.loadItems(id).catch(() => {});
+    changed();
+  }
+  async call(m, p) {
+    try { return await this.sock.call(m, p); } catch (e) {
+      if (e.code === 'locked' || e.code === 'unpaired') { this.state = e.code; changed(); }
+      throw e;
+    }
+  }
+  has(feature) { return this.features.includes(feature); }
+  async unlock(pin) { await this.call('unlock', { pin }); await this.load(); }
+  async unlockBio(key) { await this.call('unlock', { bio: key }); await this.load(); }
+  async loadItems(id) {
+    const r = await this.call('chat.items', { id });
+    // A chat from the desktop app gets its Agent Deck id when it's first opened.
+    if (r.chat.id !== id) this.items.delete(id);
+    this.items.set(r.chat.id, new Map(r.items.map((i) => [i.id, i])));
+    this.changes.set(r.chat.id, { changedAt: r.changedAt, elsewhere: false });
+    this.put('chats', r.chat);
+    changed();
+    return r.chat;
+  }
+  // A whole chat or project, newest first: the chats Agent Deck knows, and the desktop apps' chats it hasn't opened yet.
+  allChats() {
+    const known = new Set(this.chats.map((c) => `${c.agent}:${c.nativeId}`));
+    return [...this.chats, ...this.native.filter((n) => !known.has(n.id))].sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+  findChat(id) { return this.chats.find((c) => c.id === id || `${c.agent}:${c.nativeId}` === id) || this.native.find((n) => n.id === id); }
+  setName(name) { if (name !== this.name) { this.name = name; save(); } }
+  put(list, value) {
+    const i = this[list].findIndex((x) => x.id === value.id);
+    this[list] = i < 0 ? [...this[list], value] : this[list].map((x) => (x.id === value.id ? value : x));
+  }
+  onEvent(ev, d) {
+    if (ev === 'notice') { if (APP && this.notify) APP.show(d.title, `${d.body} · ${this.name}`, `/chat/${this.id}/${d.chatId}`); return; }
+    if (ev === 'chat') this.put('chats', d);
+    else if (ev === 'task') this.put('tasks', d);
+    else if (ev === 'chat.gone') { this.chats = this.chats.filter((c) => c.id !== d.id); this.items.delete(d.id); }
+    else if (ev === 'task.gone') this.tasks = this.tasks.filter((t) => t.id !== d.id);
+    else if (ev === 'item') this.items.get(d.chatId)?.set(d.item.id, d.item);
+    else if (ev === 'native') this.native = d;
+    else if (ev === 'alerts') this.alerts = d;
+    else if (ev === 'items.reset') {
+      if (this.items.has(d.chatId)) this.items.set(d.chatId, new Map(d.items.map((i) => [i.id, i])));
+      this.changes.set(d.chatId, { changedAt: d.changedAt, elsewhere: d.elsewhere });
+    }
+    else if (ev === 'delta') { const it = this.items.get(d.chatId)?.get(d.id); if (it) it.text += d.text; }
+    else if (ev === 'status' || ev === 'days' || ev === 'whatsapp') this[ev] = d;
+    else if (ev === 'device') this.setName(d.name);
+    else if (ev === 'locked') { this.state = 'locked'; this.items.clear(); this.chats = []; this.native = []; this.tasks = []; }
+    else if (ev === 'term' || ev === 'term.gone') {
+      for (const f of this.termListeners) f(ev, d);
+      if (ev === 'term') return;
+      this.terminals = this.terminals.filter((t) => t.id !== d.id);
+    }
+    changed();
+  }
+  // A phone that changes network can keep a dead connection that still looks open.
+  check() {
+    const s = this.sock;
+    if (s?.ws.readyState !== 1) return;
+    const late = setTimeout(() => s.ws.close(), 12_000);
+    s.call('hello', { token: this.token }).catch(() => {}).then(() => clearTimeout(late));
+  }
+  // While the laptop is off, wait in its relay room to hear when it comes on.
+  waitOnline() {
+    if (!RELAY || !this.online || this.waiting) return;
+    const room = this.url.split('/').pop();
+    let ws, ping;
+    try { ws = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/ws/wait/${room}`); } catch { return; }
+    this.waiting = ws;
+    let wasOff = this.state !== 'ready';
+    ws.onmessage = (e) => {
+      if (e.data === 'offline') wasOff = true;
+      if (e.data !== 'online') return;
+      if (wasOff && this.state !== 'ready') showNotice(`${this.name} is on`, 'Agent Deck can reach it again.', `/laptop/${this.id}`);
+      wasOff = false;
+      this.tries = 0;
+      this.connect();
+    };
+    ping = setInterval(() => { if (ws.readyState === 1) ws.send('ping'); }, 50_000);
+    ws.onclose = () => {
+      clearInterval(ping);
+      if (this.waiting !== ws) return;
+      this.waiting = null;
+      if (this.state !== 'ready' && this.online) setTimeout(() => this.waitOnline(), 30_000); // the relay may be updating, or the phone changed network
+    };
+  }
+  stopWaiting() { const w = this.waiting; this.waiting = null; w?.close(); }
+  async setOnline(on) {
+    if (on && !APP && window.Notification && (await Notification.requestPermission()) !== 'granted') throw new Error("Notifications are blocked for this app. Allow them in your phone's settings.");
+    if (on && APP) await new Promise((ok, no) => { window.notifyAnswer = (yes) => (yes ? ok() : no(new Error("Notifications are blocked for this app. Allow them in your phone's settings."))); APP.askToNotify(); });
+    this.online = on;
+    save();
+    listen();
+    if (this.state === 'ready' && this.has('alerts')) this.alerts = await this.call('alerts.set', { online: on });
+    changed();
+  }
+  forget() {
+    clearTimeout(this.retry);
+    this.stopWaiting();
+    this.state = 'unpaired';
+    this.sock?.ws.close();
+    laptops.delete(this.id);
+    save();
+    changed();
+  }
+}
+
+export async function pairLaptop(address, code, phoneName) {
+  let url;
+  if (RELAY) { // the first four characters say which laptop
+    const all = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    url = `${location.origin}/ws/phone/${all.slice(0, 4)}`;
+    code = all.slice(4);
+  } else {
+    try { url = new URL(/^https?:/.test(address) ? address : `https://${address}`).origin; } catch { throw new Error("That address doesn't look right. It ends in .ts.net."); }
+  }
+  const s = openSocket(url, { code });
+  await s.ready;
+  try {
+    const { token, phone, device } = await s.call('pair', { code, name: phoneName });
+    laptops.get(device.id)?.forget();
+    const l = new Laptop({ id: device.id, name: device.name, url, token, phone });
+    laptops.set(l.id, l);
+    save();
+    l.connect();
+    return l;
+  } finally { s.ws.close(); }
+}
+
+for (const info of JSON.parse(localStorage.getItem(KEY) || '[]')) laptops.set(info.id, new Laptop(info));
+for (const l of laptops.values()) l.connect();
+setInterval(() => { for (const l of laptops.values()) l.check(); }, 55_000);
+function listen() { if (APP) APP.listen([...laptops.values()].some((l) => l.notify || l.online)); }
+listen();
+
+// The laptops only send a notification when the app isn't on screen.
+window.shownChanged = () => {
+  for (const l of laptops.values()) {
+    if (l.state === 'ready') l.call('visible', { on: shown() }).catch(() => {});
+    else if (shown() && l.state === 'offline') { l.tries = 0; l.connect(); }
+  }
+};
+if (!APP) document.addEventListener('visibilitychange', window.shownChanged); // the Android app calls it by itself
+let touched = 0;
+addEventListener('pointerdown', () => {
+  if (Date.now() - touched < 60_000) return;
+  touched = Date.now();
+  for (const l of laptops.values()) if (l.state === 'ready') l.call('touch').catch(() => {});
+}, { passive: true });
+
+// Notifications. Each laptop gets its own subscription, so they never share keys.
+export const pushSupported = () => !!APP || 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const scopeOf = (l) => `/push/${l.id}/`;
+export async function pushOn(l) {
+  if (APP) return !!l.notify;
+  const reg = pushSupported() && await navigator.serviceWorker.getRegistration(scopeOf(l));
+  return !!(reg && reg.scope.endsWith(scopeOf(l)) && await reg.pushManager.getSubscription());
+}
+const BLOCKED = "Notifications are blocked for this app. Allow them in your phone's settings.";
+export async function setPush(l, on) {
+  if (APP) {
+    if (on) await new Promise((ok, no) => { window.notifyAnswer = (yes) => (yes ? ok() : no(new Error(BLOCKED))); APP.askToNotify(); });
+    l.notify = on;
+    save();
+    return listen();
+  }
+  if (!on) {
+    const reg = await navigator.serviceWorker.getRegistration(scopeOf(l));
+    await (await reg?.pushManager.getSubscription())?.unsubscribe();
+    return l.call('push.subscribe', { subscription: null });
+  }
+  if ((await Notification.requestPermission()) !== 'granted') throw new Error(BLOCKED);
+  const reg = await navigator.serviceWorker.register('/sw.js', { scope: scopeOf(l) });
+  const worker = reg.active || reg.installing || reg.waiting;
+  if (worker.state !== 'activated') await new Promise((r) => worker.addEventListener('statechange', () => worker.state === 'activated' && r()));
+  const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: l.pushKey });
+  await l.call('push.subscribe', { subscription: sub.toJSON() });
+}
+
+/* ---------- Files, in pieces small enough for the relay ---------- */
+export async function fetchFile(l, path, progress) {
+  const parts = [];
+  let first, offset = 0;
+  for (let done = false; !done;) {
+    const r = await l.call('file.read', { path, offset });
+    first ??= r;
+    const bytes = Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0));
+    parts.push(bytes);
+    offset += bytes.length;
+    done = r.done || !bytes.length;
+    progress?.(r.size ? offset / r.size : 1);
+  }
+  return { name: first.name, path: first.path, type: first.type, size: first.size, blob: new Blob(parts, { type: first.type }) };
+}
+export const toBase64 = (blob) => new Promise((ok, no) => {
+  const r = new FileReader();
+  r.onload = () => ok(String(r.result).split(',')[1] || '');
+  r.onerror = () => no(new Error("The phone couldn't read that file."));
+  r.readAsDataURL(blob);
+});
+export const toDataUrl = (blob) => new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
+// Sends a file from the phone to the laptop. Returns where the laptop saved it.
+export async function sendFile(l, chatId, file, progress) {
+  if (file.size > 10 * 1024 * 1024) throw new Error(`${file.name} is bigger than 10 MB.`);
+  const PIECE = 192 * 1024;
+  let upload = null, path = '';
+  for (let at = 0; at < file.size || at === 0; at += PIECE) {
+    const data = await toBase64(file.slice(at, at + PIECE));
+    const done = at + PIECE >= file.size;
+    const r = await l.call('file.put', { chatId, upload, name: file.name, data, done });
+    upload = r.upload;
+    path = r.path;
+    progress?.(Math.min(1, (at + PIECE) / Math.max(1, file.size)));
+    if (done) break;
+  }
+  return path;
+}
+
+/* ---------- Fingerprint unlock, through the Android app ---------- */
+const BIO = 'agent-deck.bio'; // which laptops have a key behind the fingerprint; the keys stay in the phone's keystore
+export const bioReady = () => APP?.bioState?.() === 'ready';
+export const bioLaptops = () => JSON.parse(localStorage.getItem(BIO) || '[]').filter((id) => laptops.has(id));
+export const appOutdated = () => !!APP && !APP.bioState;
+const bioAsk = (call) => new Promise((ok, no) => {
+  window.bioDone = (json, error) => (json ? ok(JSON.parse(json)) : no(new Error(error || 'Not unlocked.')));
+  call();
+});
+// One touch unlocks every laptop that has a key.
+export async function bioUnlock() {
+  const keys = await bioAsk(() => APP.bioLoad());
+  const left = [];
+  await Promise.all([...laptops.values()].map(async (l) => {
+    const key = keys[l.id];
+    if (!key || l.state !== 'locked') { if (key) left.push(l.id); return; }
+    try { await l.unlockBio(key); left.push(l.id); } catch (e) { if (e.code !== 'nobio' && e.code !== 'unpaired') left.push(l.id); }
+  }));
+  localStorage.setItem(BIO, JSON.stringify(left));
+  if (!left.length) throw new Error('Fingerprint unlock was turned off. Enter your PIN, and it asks to turn it on again.');
+}
+// Asks each unlocked laptop for a key and keeps them behind the fingerprint.
+export async function bioRemember(list) {
+  const keys = {};
+  for (const l of list) if (l.state === 'ready' && l.has('bio')) keys[l.id] = (await l.call('bio.enable')).key;
+  if (!Object.keys(keys).length) return;
+  await bioAsk(() => APP.bioSave(JSON.stringify(keys)));
+  localStorage.setItem(BIO, JSON.stringify([...new Set([...bioLaptops(), ...Object.keys(keys)])]));
+  for (const l of list) if (keys[l.id]) l.bio = true;
+  changed();
+}
+export async function bioForget(l) {
+  if (l.state === 'ready') await l.call('bio.disable');
+  l.bio = false;
+  localStorage.setItem(BIO, JSON.stringify(bioLaptops().filter((id) => id !== l.id)));
+  APP?.bioRemove?.(l.id);
+  changed();
+}

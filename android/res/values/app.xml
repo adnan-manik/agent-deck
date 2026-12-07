@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="page">#f1f4f2</color>
+  <color name="ink">#101613</color>
+  <bool name="light">true</bool>
+  <style name="App" parent="@android:style/Theme.DeviceDefault.DayNight">
+    <item name="android:windowNoTitle">true</item>
+    <item name="android:windowActionBar">false</item>
+    <item name="android:windowBackground">@color/page</item>
+    <item name="android:statusBarColor">@color/page</item>
+    <item name="android:navigationBarColor">@color/page</item>
+    <item name="android:windowLightStatusBar">@bool/light</item>
+    <item name="android:windowLightNavigationBar">@bool/light</item>
+  </style>
+</resources>
