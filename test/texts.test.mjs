@@ -13,7 +13,7 @@ const { createServer } = await import('../src/mcp.js');
 
 let s, phone;
 before(async () => { s = await startService(); ({ c: phone } = await pairAndUnlock(s)); });
-after(() => s.stop());
+after(() => { phone.ws.close(); s.stop(); });
 
 async function session(opts = {}) {
   const server = createServer({ port: s.port, key: fs.readFileSync(path.join(s.home, 'local.key'), 'utf8').trim(), project: 'my-app', ...opts });
