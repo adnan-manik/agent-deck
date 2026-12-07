@@ -37,7 +37,7 @@ before(async () => {
 after(() => { s.stop(); server.close(); });
 
 const waitFor = async (check, ms = 10_000) => {
-  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) { const v = check(); if (v) return v; }
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) { const v = await check(); if (v) return v; }
   throw new Error('Timed out');
 };
 
@@ -62,7 +62,16 @@ test("a download that doesn't match GitHub's checksum is not installed", async (
   assert.equal(fs.existsSync(path.join(s.home, 'installer-ran.json')), false);
 });
 
-test('Update downloads the release and hands it to the installer', async () => {
+test('no release yet is said plainly', async () => {
+  const { c } = await pairAndUnlock(s);
+  github.status = 404;
+  const u = await c.call('update.check');
+  assert.match(u.problem, /no releases yet/);
+  github.status = 200;
+});
+
+// Last, because the service then stops itself so the installer can replace it.
+test('Update downloads the release, hands it to the installer and stops the service', async () => {
   const { c } = await pairAndUnlock(s);
   github.digest = `sha256:${crypto.createHash('sha256').update(pkg).digest('hex')}`;
   const events = [];
@@ -77,12 +86,6 @@ test('Update downloads the release and hands it to the installer', async () => {
   const note = JSON.parse(fs.readFileSync(path.join(s.home, 'update.json'), 'utf8'));
   assert.equal(note.to, '9.9.9');
   assert.equal(note.sha256, github.digest);
+  await waitFor(async () => !(await fetch(`http://127.0.0.1:${s.port}/`).then(() => true, () => false)));
 });
 
-test('no release yet is said plainly', async () => {
-  const { c } = await pairAndUnlock(s);
-  github.status = 404;
-  const u = await c.call('update.check');
-  assert.match(u.problem, /no releases yet/);
-  github.status = 200;
-});

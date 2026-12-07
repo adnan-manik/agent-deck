@@ -18,12 +18,17 @@ function finish(result) {
   fs.writeFileSync(f, JSON.stringify({ ...old, ...result, finished: Date.now() }, null, 2));
 }
 
-await sleep(1500); // the service answers the phone first
-// Stop the service and everything it started (agents, terminals), so none of its files are in use.
-log(`stopping ${pid}`);
-if (win) spawnSync('taskkill', ['/PID', pid, '/T', '/F'], { windowsHide: true });
-else { try { process.kill(Number(pid)); } catch { /* already stopped */ } }
-await sleep(2000);
+// The service stops itself, with its agents and terminals, once the phone has heard. Wait for it.
+// Never stop its process tree: this installer was started by the service, so it's part of that tree.
+const running = () => { try { process.kill(Number(pid), 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+log(`waiting for ${pid} to stop`);
+for (let i = 0; i < 60 && running(); i++) await sleep(500);
+if (running()) {
+  log('it did not stop, so stopping it');
+  if (win) spawnSync('taskkill', ['/PID', pid, '/F'], { windowsHide: true });
+  else { try { process.kill(Number(pid), 'SIGKILL'); } catch { /* already stopped */ } }
+}
+await sleep(1500); // let Windows let go of its files
 
 let r;
 for (let i = 1; i <= 3; i++) {

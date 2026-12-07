@@ -15,7 +15,7 @@ const API = process.env.AGENT_DECK_GITHUB || 'https://api.github.com';
 const EVERY = 6 * 3600_000;
 const DIR = path.join(HOME, 'updates');
 
-export function createUpdates({ changed }) {
+export function createUpdates({ changed, shutdown }) {
   let latest = null, checkedAt = 0, checking = null, problem = null;
   let job = { state: 'idle' }; // idle, downloading, installing, failed
   let relay = { state: ownsRelay() ? 'checking' : 'other' };
@@ -71,6 +71,9 @@ export function createUpdates({ changed }) {
       spawn(process.execPath, [helper, file, String(process.pid), HOME], { detached: true, windowsHide: true, stdio: ['ignore', log, log], cwd: os.homedir() }).unref();
       audit(`update to ${version} started`, by);
       job = { state: 'installing', to: version };
+      // Stop cleanly (agents, terminals) once the phone has heard, so the installer can replace the files.
+      // The installer waits for this; it can't stop the service itself, because it would stop with it.
+      setTimeout(shutdown, 1500);
     } catch (e) {
       job = { state: 'failed', to: version, error: e.name === 'TimeoutError' ? 'The download took too long.' : e.message };
     }

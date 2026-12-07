@@ -76,7 +76,7 @@ export function startServer() {
   } });
   const whatsapp = createWhatsApp({ chats, changed: (s) => broadcast('whatsapp', s) });
   const terms = createTerminals({ broadcast });
-  const updates = createUpdates({ changed: (u) => broadcast('update', u) });
+  const updates = createUpdates({ changed: (u) => broadcast('update', u), shutdown: () => stop() });
   watchSystem((s) => broadcast('status', s));
 
   const device = () => ({ id: config().id, name: config().name, version: VERSION, features: FEATURES });
