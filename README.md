@@ -96,6 +96,8 @@ Chats that run through Agent Deck give Claude one extra tool, `call_user` (`src/
 
 The Android app plays your ringtone and vibrates itself (`android/java/app/agentdeck/Ring.java`), like a phone app, so a muted notification channel can't silence a call. It follows the phone's ring mode.
 
+It rings with the app closed too. Some phones (Xiaomi above all) freeze the app's page in the background, so the app has a small connection of its own, the bell (`Bell.java`), in the relay room's waiting channel. When a call starts, the laptop tells the relay only the call's random id, the relay passes "ring <id>" to the phones waiting there, and the bell rings. "ring-end <id>" stops it. The waiting channel never carries who is calling or why; the call screen shows that once the app opens and reconnects. If a phone still doesn't ring, the **Calls** section on the laptop's page lists the phone settings that are missing, and `~/.agent-deck/connections.log` shows when the phone was connected.
+
 A call is a conversation. Claude sessions outside Agent Deck call with `call` and its first words, `say`. When you answer in the Android app, the phone says them, listens, and your spoken answer is what `call` returns. Claude carries on with `ask`, each one read aloud and answered by voice, and ends with `hang_up`, which says goodbye and closes the call on the phone. If you hang up first, the question it's waiting on ends with "they hung up". A chat started from Agent Deck talks the same way through the chat itself.
 
 A chat can call at most once every 3 minutes, and no more than 6 calls ring in an hour (`src/calls.js`). Each laptop's page in the app has a switch to turn calls off, and a button to ring your phone as a test. Codex and Gemini can't call yet.

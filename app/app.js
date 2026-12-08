@@ -662,13 +662,32 @@ function Alerts({ l, push, setPushNow }) {
 }
 function Calls({ l }) {
   if (!l.has('calls')) return null;
-  const how = APP?.ring ? 'Your phone rings like a call, for up to a minute.'
+  const how = APP?.bellRooms ? 'Your phone rings like a call for up to a minute, even when the app is closed.'
+    : APP?.ring ? 'Your phone rings like a call, for up to a minute.'
     : APP ? 'Update the Android app to have it ring like a call. Until then you get a notification.'
       : "You get a notification, and this page rings while it's open.";
   return html`<section><h2>Calls</h2>
     <label class="check"><input type="checkbox" checked=${l.calls.on} onChange=${(e) => l.call('calls.set', { on: e.target.checked }).then((r) => { l.calls = r; })} />Let Claude call me when it really needs me</label>
     <p class="hint">${how}${l.whatsapp?.state === 'on' ? ' WhatsApp gets a message too.' : ''} You can also tell Claude "call me when it's done". It calls at most once every 3 minutes from a chat, and 6 times an hour.</p>
-    ${l.calls.on && html`<${Act} class="btn wide" run=${() => l.call('calls.test')}><${Icon} name="phone" size="18" />Ring my phone now, as a test<//>`}</section>`;
+    ${l.calls.on && html`<${Act} class="btn wide" run=${() => l.call('calls.test')}><${Icon} name="phone" size="18" />Ring my phone now, as a test<//>`}
+    ${l.calls.on && html`<${RingSetup} />`}</section>`;
+}
+// What still keeps a call from ringing, or from showing its screen, while the app is closed: each with the way to its setting.
+function RingSetup() {
+  if (!APP?.callSetup) return null;
+  let s = {};
+  try { s = JSON.parse(APP.callSetup()); } catch { /* an older app */ }
+  const open = (which) => APP.openSetup(which);
+  const missing = [
+    s.notifications === false && ['notifications', 'Allow notifications', 'Calls arrive as a notification.'],
+    s.battery === false && ['battery', 'Let Agent Deck run in the background', 'Choose Allow, so the phone keeps it listening while it sleeps.'],
+    s.fullScreen === false && ['fullScreen', 'Allow the call screen', 'Turn on full screen notifications, so a call opens like a phone call.'],
+  ].filter(Boolean);
+  if (!missing.length && !s.xiaomi) return null;
+  return html`<div class="ring-setup"><h3>So calls ring with the app closed</h3>
+    ${missing.map(([which, label, hint]) => html`<button key=${which} class="btn wide" onClick=${() => open(which)}>${label}</button><p class="hint">${hint}</p>`)}
+    ${s.xiaomi && html`<p class="hint">Xiaomi phones stop apps in the background unless you allow them. In Agent Deck's settings: turn on <b>Autostart</b>, set <b>Battery saver</b> to <b>No restrictions</b>, and under <b>Other permissions</b> allow <b>Show on Lock screen</b> and <b>Display pop-up windows while running in the background</b>.</p>
+      <div class="row"><button class="btn" onClick=${() => open('autostart')}>Autostart</button><button class="btn" onClick=${() => open('xiaomi')}>Other permissions</button><button class="btn" onClick=${() => open('app')}>App settings</button></div>`}</div>`;
 }
 function Texting({ l }) {
   if (!l.has('texts')) return null;

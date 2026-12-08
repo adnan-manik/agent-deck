@@ -1,5 +1,14 @@
 # Changes
 
+## 0.3.9
+
+- **Calls ring with the app closed.** Some phones, Xiaomi above all, freeze the app's page in the background, so a call only rang once you opened the app. The Android app now has a small connection of its own that only hears "a call is ringing", and rings from that: your ringtone, the call screen, Answer and Decline. It learns nothing else, not even who is calling; the details show once the app opens.
+- Answer or Decline in the call notification works even before the app has reconnected.
+- The laptop page's **Calls** section lists any phone setting that still stops a call from ringing or showing its screen, with a button to each: notifications, running in the background, full screen call screen, and on Xiaomi phones Autostart, Battery saver and "Other permissions".
+- The Android app now stays connected while calls are on, not only when you asked it to tell you about the laptop.
+- The laptop keeps a short log of when each phone connects, leaves and goes to the background (`connections.log` in `~/.agent-deck`), so a call that didn't ring can be explained.
+- Install the Android app once more ("Update the Android app"). The relay is updated on its own.
+
 ## 0.3.8
 
 - **A call from Claude is a real conversation.** When you answer in the Android app, Claude says why it called, listens to your answer, and replies out loud, turn after turn, like a phone call. Ask it something back and it answers, doing the work first if it needs to. It says goodbye and hangs up when you're done, or you hang up.

@@ -92,6 +92,13 @@ export async function relayLaptops(body) {
   return data;
 }
 
+// Tells the phones waiting in this laptop's room that a call rings, or stopped: the Android app rings from that alone,
+// even while the phone keeps the page asleep. Only the call's random id goes out, nothing about who or why.
+let current = null;
+export function relaySignal(call, end = false) {
+  if (current?.readyState === 1) current.send(JSON.stringify(end ? { ring: call, end: true } : { ring: call }));
+}
+
 export function connectRelay(accept, report) {
   let tries = 0;
   const first = config().relay?.key;
@@ -110,7 +117,7 @@ export function connectRelay(accept, report) {
       if (link.readyState === 1) link.ping();
     }, 20_000);
     link.on('pong', () => { alive = true; });
-    link.on('open', () => { tries = 0; report('connected'); });
+    link.on('open', () => { tries = 0; current = link; report('connected'); });
     link.on('error', (e) => report(/423/.test(e.message) ? WAITING : /403/.test(e.message) ? REFUSED : `Can't reach the relay: ${e.message}`));
     link.on('message', (data, binary) => {
       if (!binary) {
@@ -124,6 +131,7 @@ export function connectRelay(accept, report) {
       phones.get(id).receive(data.subarray(4));
     });
     link.on('close', () => {
+      if (current === link) current = null;
       clearInterval(beat);
       for (const p of phones.values()) p.gone();
       setTimeout(connect, Math.min(30_000, 1000 * 2 ** tries++));

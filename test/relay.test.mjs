@@ -203,6 +203,32 @@ test('a laptop the relay does not know asks to join, the phone approves it, and 
   } finally { other.stop(); }
 });
 
+test('phones waiting in the room hear a call ring and stop, and nothing else about it', async () => {
+  const p = await paired();
+  const listen = async () => {
+    const heard = [], ws = new WS(`${URL_.replace('http', 'ws')}/ws/wait/${ROOM}`, { origin: URL_ });
+    ws.on('message', (d) => heard.push(String(d)));
+    await new Promise((r) => ws.on('open', r));
+    return { ws, heard };
+  };
+  const one = await listen();
+  await p.call('calls.test');
+  await until(async () => one.heard.some((h) => h.startsWith('ring ')), 10_000);
+  const id = one.heard.find((h) => h.startsWith('ring ')).slice(5);
+  assert.match(id, /^call_[\w-]+$/);
+  assert.ok(p.events.some((e) => e.ev === 'call' && e.data.id === id));
+  const late = await listen(); // connects while it rings, and still hears it
+  await until(async () => late.heard.includes(`ring ${id}`), 10_000);
+  await p.call('call.answer', { id, answer: false });
+  await until(async () => one.heard.includes(`ring-end ${id}`), 10_000);
+  assert.deepEqual(one.heard, ['online', `ring ${id}`, `ring-end ${id}`]);
+  const after = await listen(); // once it ended, a new phone hears only that the laptop is on
+  await sleep(500);
+  assert.deepEqual(after.heard, ['online']);
+  for (const x of [one, late, after]) x.ws.close();
+  p.ws.close();
+});
+
 test('the list of laptops is only for laptops on the relay', async () => {
   const ask = (headers) => fetch(`${URL_}/ws/laptops`, { headers }).then((r) => r.status);
   assert.equal(await ask({ Authorization: 'Bearer NOTONTHELIST2345' }), 403);

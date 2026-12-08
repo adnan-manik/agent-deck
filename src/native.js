@@ -36,7 +36,7 @@ async function codex(method, params) {
       cwd: os.homedir(), shell: /\.cmd$/i.test(exe), onNotify() {}, onRequest() { throw new Error('read only'); },
       onExit: () => { if (reader?.rpc === rpc) reader = null; },
     });
-    reader = { rpc, ready: rpc.call('initialize', { clientInfo: { name: 'agent-deck', title: 'Agent Deck', version: '0.3.8' }, capabilities: null }).then(() => rpc.notify('initialized')) };
+    reader = { rpc, ready: rpc.call('initialize', { clientInfo: { name: 'agent-deck', title: 'Agent Deck', version: '0.3.9' }, capabilities: null }).then(() => rpc.notify('initialized')) };
   }
   const { rpc, ready } = reader;
   await ready;

@@ -100,6 +100,7 @@ class Laptop {
     this.setName(s.device.name);
     for (const c of s.ringing || []) if (!this.ringing.some((x) => x.id === c.id)) this.onEvent('call', c);
     this.call('visible', { on: shown() }).catch(() => {});
+    listen();
     for (const id of this.items.keys()) this.loadItems(id).catch(() => {});
     checkApp();
     changed();
@@ -129,15 +130,21 @@ class Laptop {
     return [...this.chats, ...this.native.filter((n) => !known.has(n.id))].sort((a, b) => b.updatedAt - a.updatedAt);
   }
   findChat(id) { return this.chats.find((c) => c.id === id || `${c.agent}:${c.nativeId}` === id) || this.native.find((n) => n.id === id); }
-  setName(name) { if (name !== this.name) { this.name = name; save(); } }
+  setName(name) { if (name !== this.name) { this.name = name; save(); listen(); } }
   put(list, value) {
     const i = this[list].findIndex((x) => x.id === value.id);
     this[list] = i < 0 ? [...this[list], value] : this[list].map((x) => (x.id === value.id ? value : x));
   }
   onEvent(ev, d) {
-    if (ev === 'call') { this.ringing = [...this.ringing.filter((c) => c.id !== d.id), d]; ring(this, d); }
+    if (ev === 'call') {
+      // Answered or declined in the Android app's own call notification, before this page could hear it.
+      const already = APP?.takeAnswer?.(d.id);
+      if (already) return answerCall(this, d, already === 'yes');
+      this.ringing = [...this.ringing.filter((c) => c.id !== d.id), d];
+      ring(this, d);
+    }
     else if (ev === 'call.end') { this.ringing = this.ringing.filter((c) => c.id !== d.id); stopRinging(d.id); }
-    else if (ev === 'calls') this.calls = d;
+    else if (ev === 'calls') { this.calls = d; listen(); }
     if (ev === 'notice') { if (APP && this.notify) APP.show(d.title, `${d.body} · ${this.name}`, d.text ? '/' : `/chat/${this.id}/${d.chatId}`); return; }
     if (ev === 'text') this.put('texts', d);
     else if (ev === 'texts') this.texts = d;
@@ -242,15 +249,25 @@ export async function pairLaptop(address, code, phoneName) {
 for (const info of JSON.parse(localStorage.getItem(KEY) || '[]')) laptops.set(info.id, new Laptop(info));
 for (const l of laptops.values()) l.connect();
 setInterval(() => { for (const l of laptops.values()) l.check(); }, 55_000);
-function listen() { if (APP) APP.listen([...laptops.values()].some((l) => l.notify || l.online)); }
+// The Android app keeps running in the background while a laptop may notify or call, and its bell listens in
+// each laptop's relay room for calls: some phones freeze this page in the background, and the bell still rings.
+function listen() {
+  if (!APP) return;
+  APP.listen([...laptops.values()].some((l) => l.notify || l.online || l.calls?.on !== false));
+  const rooms = RELAY ? [...laptops.values()].filter((l) => l.calls?.on !== false && /\/ws\/phone\/[A-Z2-9]{4}$/.test(l.url))
+    .map((l) => ({ origin: location.origin, room: l.url.split('/').pop(), name: l.name })) : [];
+  APP.bellRooms?.(JSON.stringify(rooms));
+}
 listen();
 
 // The laptops only send a notification when the app isn't on screen.
 window.shownChanged = () => {
   for (const l of laptops.values()) {
+    if (shown() && l.state !== 'offline') l.check(); // the phone may have kept a dead connection while the app was away
     if (l.state === 'ready') l.call('visible', { on: shown() }).catch(() => {});
     else if (shown() && l.state === 'offline') { l.tries = 0; l.connect(); }
   }
+  changed(); // a setting changed while the app was away
 };
 if (!APP) document.addEventListener('visibilitychange', window.shownChanged); // the Android app calls it by itself
 let touched = 0;
@@ -371,7 +388,7 @@ export async function answerCall(l, c, yes) {
 }
 // The Android app's own Answer and Decline buttons.
 window.callAnswered = (id, yes) => {
-  for (const l of laptops.values()) { const c = l.ringing.find((x) => x.id === id); if (c) return answerCall(l, c, !!yes); }
+  for (const l of laptops.values()) { const c = l.ringing.find((x) => x.id === id); if (c) { APP?.takeAnswer?.(id); return answerCall(l, c, !!yes); } }
   return null;
 };
 

@@ -1,6 +1,7 @@
 // The relay. Runs on your own Cloudflare account, serves the app, and passes sealed messages between phones and laptops.
 // Each laptop has a room. Messages to and from the laptop start with 4 bytes that say which phone they belong to.
-// A phone can also wait in a room, to hear when the laptop comes online. Waiting phones learn nothing else.
+// A phone can also wait in a room, to hear when the laptop comes online, and when it rings the phone ("ring <call id>",
+// "ring-end <call id>"), so the Android app can ring even while the phone keeps the page asleep. Waiting phones learn nothing else.
 //
 // Which laptops may connect is kept here, in the relay's own storage, not in its code: sending the relay again never
 // changes it. Each laptop's key opens only its own room. A laptop with a key the relay doesn't know is asked to wait,
@@ -82,6 +83,8 @@ export class Room extends DurableObject {
       this.ctx.acceptWebSocket(server, ['wait']);
       server.serializeAttachment({ id: null, wait: true });
       server.send(this.laptop() ? 'online' : 'offline');
+      const ring = await this.ctx.storage.get('ring'); // a phone that connects while a call rings still hears it
+      if (ring && ring.until > Date.now() && this.laptop()) server.send(`ring ${ring.id}`);
       return new Response(null, { status: 101, webSocket: client });
     }
     const isPhone = path.startsWith('/ws/phone/');
@@ -159,7 +162,7 @@ export class Room extends DurableObject {
     if (old.length) await s.delete(old);
   }
 
-  webSocketMessage(ws, msg) {
+  async webSocketMessage(ws, msg) {
     const { id, wait } = ws.deserializeAttachment();
     if (wait) return undefined;
     if (id !== null) {
@@ -169,8 +172,15 @@ export class Room extends DurableObject {
       out.set(new Uint8Array(msg), 4);
       return this.laptop()?.send(out);
     }
-    if (typeof msg === 'string') { // the laptop ends one phone's connection
+    if (typeof msg === 'string') {
       const end = JSON.parse(msg);
+      if (typeof end.ring === 'string') { // the laptop rings the phones, or stops
+        if (!/^call_[\w-]{1,60}$/.test(end.ring)) return undefined;
+        if (end.end) await this.ctx.storage.delete('ring'); else await this.ctx.storage.put('ring', { id: end.ring, until: Date.now() + 65_000 });
+        this.tell(`${end.end ? 'ring-end' : 'ring'} ${end.ring}`);
+        return undefined;
+      }
+      // the laptop ends one phone's connection
       for (const p of this.ctx.getWebSockets(String(end.id))) p.close(end.code, 'closed by the laptop');
       return undefined;
     }

@@ -156,6 +156,12 @@ final class Page {
 
         @JavascriptInterface public void ring(String call, String title, String text, String path) { main.post(() -> Ring.start(c, call, title, text, path)); }
         @JavascriptInterface public void stopRing(String call) { main.post(() -> Ring.stop(c, call)); }
+        /** Which relay rooms the bell listens in: [{origin, room, name}]. */
+        @JavascriptInterface public void bellRooms(String json) { main.post(() -> Bell.rooms(c, json)); }
+        @JavascriptInterface public String takeAnswer(String call) { return Ring.take(call); }
+        /** What still stops a call from ringing or showing its screen on this phone. */
+        @JavascriptInterface public String callSetup() { return Setup.state(c); }
+        @JavascriptInterface public void openSetup(String which) { main.post(() -> Setup.open(MainActivity.shown != null ? MainActivity.shown : c, which)); }
 
         @JavascriptInterface public void show(String title, String text, String path) {
             main.post(() -> {

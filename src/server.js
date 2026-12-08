@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
-import { config, saveConfig, writeJson, PORT, audit, localKey } from './store.js';
+import { config, saveConfig, writeJson, PORT, audit, localKey, HOME } from './store.js';
 import * as auth from './auth.js';
 import { createChats, agentList } from './chats.js';
 import { createTerminals } from './terminal.js';
@@ -15,7 +15,7 @@ import { createWhatsApp } from './whatsapp.js';
 import { readFile, headers, ROOT } from './site.js';
 import { listFiles, readFile as readPiece, receive } from './files.js';
 import { listApps, openApp } from './apps.js';
-import { connectRelay, relayLaptops } from './relay.js';
+import { connectRelay, relayLaptops, relaySignal } from './relay.js';
 import { createUpdates } from './update.js';
 import { createCalls } from './calls.js';
 import { createTexts } from './texts.js';
@@ -61,6 +61,15 @@ async function folders({ path: dir }, chats) {
   return { path: full, parent: up === full ? null : up, recent: [], dirs: dirs.slice(0, 500) };
 }
 
+// When each phone connects, leaves, or goes to the background: so a call that didn't ring can be explained.
+const CONNECTIONS = path.join(HOME, 'connections.log');
+function logConnection(ws, what) {
+  try {
+    if (fs.statSync(CONNECTIONS, { throwIfNoEntry: false })?.size > 200_000) fs.renameSync(CONNECTIONS, `${CONNECTIONS}.old`);
+    fs.appendFileSync(CONNECTIONS, `${new Date().toISOString()}  ${ws.phone?.name || 'a phone'} (${ws.tag})  ${what}\n`);
+  } catch { /* the log is only a help */ }
+}
+
 export function startServer() {
   auth.forgetTailscalePhones();
   const sockets = new Set();
@@ -74,11 +83,12 @@ export function startServer() {
   const viewing = (chatId) => [...sockets].some((ws) => ws.viewing === chatId && ws.visible && ws.phone && auth.isUnlocked(ws.phone.id));
   const listening = () => [...sockets].some((ws) => ws.phone && auth.isUnlocked(ws.phone.id));
   // Like notices, calls reach every paired phone, locked or not, and say only who is calling and why.
-  const toPhones = (ev, data) => { for (const ws of sockets) if (ws.phone) send(ws, { ev, data }); };
+  const toPhones = (ev, data) => { for (const ws of sockets) if (ws.phone) { send(ws, { ev, data }); if (ev === 'call') logConnection(ws, `call sent${ws.visible ? '' : ', app in background'}`); } };
   const calls = createCalls({
     allowed: () => config().calls?.on !== false,
     ring(c) {
       toPhones('call', c);
+      relaySignal(c.id);
       const m = { title: `${c.agent} is calling you`, body: c.reason, chatId: c.chatId, kind: 'call', call: c.id };
       sendPush(m, () => false);
       whatsapp.notify({ title: `📞 ${m.title}`, body: c.chat, chatId: c.chatId }, { text: `${c.reason}
@@ -86,7 +96,7 @@ export function startServer() {
 Open Agent Deck to answer, or reply here.` });
       audit(`${c.agent} called: ${c.reason}`, c.chat);
     },
-    end: (e) => toPhones('call.end', e),
+    end: (e) => { toPhones('call.end', e); relaySignal(e.id, true); },
   });
   const chats = createChats({ broadcast, viewing, listening, callUser: (p) => calls.call(p), notify(m, detail) {
     sendPush(m, watching);
@@ -125,7 +135,7 @@ Open Agent Deck to answer, or reply here.` });
     },
     touch: () => {},
     lock: (_, ws) => { auth.lock(ws.phone.id); },
-    visible: (p, ws) => { ws.visible = !!p.on; },
+    visible: (p, ws) => { if (ws.visible !== !!p.on) logConnection(ws, p.on ? 'app on screen' : 'app in background'); ws.visible = !!p.on; },
     'device.rename': (p) => { saveConfig({ name: String(p.name || '').trim().slice(0, 40) || os.hostname() }); broadcast('device', device()); },
     'push.subscribe': (p, ws) => subscribe(ws.phone.id, p.subscription),
     'whatsapp.connect': (p) => whatsapp.connect(p), 'whatsapp.turn': (p) => whatsapp.turn(p), 'whatsapp.forget': () => whatsapp.forget(),
@@ -170,6 +180,7 @@ Open Agent Deck to answer, or reply here.` });
     }
     if (m === 'hello') {
       ws.phone = auth.findPhone(p.token);
+      logConnection(ws, 'connected');
       return { device: device(), locked: !auth.isUnlocked(ws.phone.id) };
     }
     if (!ws.phone) throw new auth.AuthError('Connect first.', 'unpaired');
@@ -188,7 +199,8 @@ Open Agent Deck to answer, or reply here.` });
     const tooSlow = setTimeout(() => { if (!ws.phone) ws.close(4000, 'no sign-in'); }, 120_000);
     ws.on('pong', () => { ws.alive = true; });
     ws.on('error', () => {});
-    ws.on('close', () => { clearTimeout(tooSlow); sockets.delete(ws); });
+    ws.tag = crypto.randomBytes(2).toString('hex');
+    ws.on('close', (code) => { clearTimeout(tooSlow); sockets.delete(ws); if (ws.phone) logConnection(ws, `disconnected (${code})`); });
     ws.on('message', async (raw) => {
       let msg;
       try { msg = JSON.parse(raw); } catch { return; }
