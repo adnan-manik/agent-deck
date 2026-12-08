@@ -48,3 +48,38 @@ test("the agent's voice note comes off wherever the message is shown again", () 
   assert.equal(withoutVoice(sent), 'Fix the tests');
   assert.equal(withoutVoice('[Said by voice] is only stripped at the end, in full'), '[Said by voice] is only stripped at the end, in full');
 });
+
+test('the Android bridge: words heard so far, the answer, and stopping never leaves the page waiting', async () => {
+  const calls = [];
+  // Like Voice.java, but it says nothing back when stopped, so the page must not count on it.
+  window.AgentDeckApp = {
+    canTalk: () => true, awake() {},
+    speak: (id) => calls.push(['speak', id]), stopSpeaking: () => calls.push(['stopSpeaking']),
+    hear: (id) => calls.push(['hear', id]), stopHearing: (keep) => calls.push(['stopHearing', keep]),
+  };
+  const v = await import('../app/voice.js?bridge');
+  assert.equal(v.canTalk(), true);
+
+  const seen = [];
+  const ear = v.listen((how, text) => seen.push([how, text]));
+  const id = calls.at(-1)[1];
+  window.voiceHeard(id, null, 'ready');
+  window.voiceHeard(id, 'ship', 'partial');
+  window.voiceHeard(id, ' ship it ', 'done');
+  assert.deepEqual(await ear.done, { text: 'ship it', how: 'done' });
+  assert.deepEqual(seen, [['ready', ''], ['partial', 'ship']]);
+  window.voiceHeard(id, 'late', 'done'); // a late word for a finished listen is ignored
+
+  const said = v.speak('Hello there.');
+  window.voiceSaid(calls.at(-1)[1], true);
+  assert.equal(await said, true);
+
+  const skipped = v.speak('A long reply.');
+  v.stopSpeaking();
+  assert.equal(await skipped, false, 'Skip settles even though the phone said nothing');
+
+  const cancelled = v.listen();
+  cancelled.cancel();
+  assert.deepEqual(await cancelled.done, { text: '', how: 'cancelled' });
+  assert.deepEqual(calls.filter(([m]) => m.startsWith('stop')), [['stopSpeaking'], ['stopHearing', false]]);
+});

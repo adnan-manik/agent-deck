@@ -6,10 +6,14 @@ const saying = new Map(), hearing = new Map();
 window.voiceSaid = (id, ok) => { const f = saying.get(id); saying.delete(id); f?.(ok); };
 window.voiceHeard = (id, text, how) => hearing.get(id)?.(text, how);
 
+// Stopping settles what the page waits on here too, so nothing hangs if the phone doesn't report it.
+const settleSaying = () => { for (const [id, f] of saying) { saying.delete(id); f(false); } };
+const settleHearing = (id) => hearing.get(id)?.('', 'cancelled');
+
 const android = {
   can: () => !!(NATIVE?.hear && NATIVE.canTalk()),
   say: (text) => new Promise((done) => { const id = `say${++n}`; saying.set(id, done); NATIVE.speak(id, text); }),
-  quiet: () => NATIVE.stopSpeaking(),
+  quiet: () => { NATIVE.stopSpeaking(); settleSaying(); },
   // update(how, text) hears "ready" and "partial"; the promise ends with { text, how }: done, nothing, denied, cancelled or error.
   hear(update) {
     const id = `hear${++n}`;
@@ -19,7 +23,7 @@ const android = {
       end({ text: (text || '').trim(), how });
     }));
     NATIVE.hear(id);
-    return { done, finish: () => NATIVE.stopHearing(true), cancel: () => NATIVE.stopHearing(false) };
+    return { done, finish: () => NATIVE.stopHearing(true), cancel: () => { NATIVE.stopHearing(false); settleHearing(id); } };
   },
   awake: (on) => NATIVE.awake?.(on),
 };
