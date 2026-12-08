@@ -1,5 +1,14 @@
 # Changes
 
+## 0.3.7
+
+- **Add laptops from your phone, without join codes.** Run Install.cmd on the new laptop, answer y, and give it your relay's address (the one the app opens). It asks to join, and you approve it on Home on your phone, after checking the code it shows.
+- **The relay keeps its own list of laptops.** Each laptop's key opens only its own place on the relay. Sending the relay again, after an update or from another laptop, no longer cuts anyone off.
+- **Laptops cut off by an earlier relay ask to join again** on their own. They show on Home as "wants to connect again", named after the laptop paired with your phone; approve them there. Nothing needs to be done on those laptops.
+- The Laptops tab lists every laptop on your relay. **Remove** cuts one off at once and keeps it from asking again; removed by mistake, **Let it ask again** brings it back.
+- Fixed: after an update, the laptop that set up the relay could send it again with its own key, even when another laptop had since set up a new relay, which cut that one's laptops off. It now sends the relay only while the relay takes its key.
+- Fixed: forgetting the relay while Agent Deck runs stopped the service.
+
 ## 0.3.6
 
 - **Talk with Claude.** In the Android app, tap the microphone at the top of a chat to talk instead of typing. Claude's reply is read aloud, then the phone listens for your answer and sends it, round and round until you hang up. Claude is told you're listening, so it answers in a few short spoken sentences and leaves code and tables in the chat.

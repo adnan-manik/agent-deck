@@ -18,9 +18,11 @@ This laptop needs Node.js 22.12 or newer (https://nodejs.org).
 
 
 YOUR OTHER LAPTOPS
-1. On the first laptop, run:  agent-deck relay
-   It shows an address and a join code.
-2. Run Install.cmd on the other laptop, answer y, and type them in.
+1. Run Install.cmd on the other laptop and answer y.
+2. Give it your relay's address: the one the Agent Deck app opens on your
+   phone, like https://agent-deck.you.workers.dev
+3. On your phone, Home shows that the laptop wants to join. Check that the
+   code matches the one on the laptop, and tap Approve.
 
 
 UPDATING
@@ -83,7 +85,7 @@ SIGN IN TO YOUR AGENTS (on each laptop)
 
 COMMANDS ON THE LAPTOP
   agent-deck pair              new pairing code
-  agent-deck relay             address and join code for your other laptops
+  agent-deck relay             the relay's address, for adding a laptop
   agent-deck stop              stop it, so no phone can connect
   agent-deck setup             start it again
   agent-deck phones            list paired phones

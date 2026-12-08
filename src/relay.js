@@ -1,5 +1,6 @@
 // The laptop's side of the relay: one outgoing connection that carries every phone, each with its own encryption.
 import { EventEmitter } from 'node:events';
+import crypto from 'node:crypto';
 import WebSocket from 'ws';
 import { newKeys, openChannel } from '../app/secure.js';
 import { config } from './store.js';
@@ -72,6 +73,25 @@ class RelayedPhone extends EventEmitter {
   terminate() { this.close(); }
 }
 
+export const WAITING = 'Waiting for approval: open Agent Deck on your phone and approve this laptop.';
+export const REFUSED = 'The relay refused this laptop. It was removed from the relay, or its join code has changed.';
+// A short code to tell laptops apart when approving one on the phone. The relay shows the same.
+export const checkCode = (key) => crypto.createHash('sha256').update(key).digest('hex').slice(0, 8).toUpperCase().replace(/(.{4})/, '$1 ');
+
+// What a laptop on the relay can ask it, for the phone: the list of laptops, approving, declining and removing.
+export async function relayLaptops(body) {
+  const { url, key } = config().relay || {};
+  if (!url) throw new Error("This laptop isn't connected to a relay.");
+  const res = await fetch(`${url}/ws/laptops`, {
+    method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(15_000),
+    headers: { Authorization: `Bearer ${key}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 404 && !body) throw Object.assign(new Error('Your relay is older and has no list of laptops. Update it first.'), { old: true });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `The relay answered ${res.status}`);
+  return data;
+}
+
 export function connectRelay(accept, report) {
   let tries = 0;
   const first = config().relay?.key;
@@ -80,7 +100,9 @@ export function connectRelay(accept, report) {
     if (config().relay?.key !== first) return report(null);
     const { url, key, room } = config().relay;
     const phones = new Map();
-    const link = new WebSocket(`${url.replace(/^http/, 'ws')}/ws/laptop/${room}`, { headers: { Authorization: `Bearer ${key}` }, handshakeTimeout: 15_000, maxPayload: 1024 * 1024 });
+    const link = new WebSocket(`${url.replace(/^http/, 'ws')}/ws/laptop/${room}`, {
+      headers: { Authorization: `Bearer ${key}`, 'X-Laptop-Name': encodeURIComponent(config().name || '') }, handshakeTimeout: 15_000, maxPayload: 1024 * 1024,
+    });
     let alive = true;
     const beat = setInterval(() => {
       if (!alive) return link.terminate();
@@ -89,7 +111,7 @@ export function connectRelay(accept, report) {
     }, 20_000);
     link.on('pong', () => { alive = true; });
     link.on('open', () => { tries = 0; report('connected'); });
-    link.on('error', (e) => report(/403/.test(e.message) ? 'The relay refused this laptop. Its join code is wrong or has changed.' : `Can't reach the relay: ${e.message}`));
+    link.on('error', (e) => report(/423/.test(e.message) ? WAITING : /403/.test(e.message) ? REFUSED : `Can't reach the relay: ${e.message}`));
     link.on('message', (data, binary) => {
       if (!binary) {
         const { gone } = JSON.parse(data);

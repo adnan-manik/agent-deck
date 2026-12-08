@@ -5,6 +5,7 @@ import { APP, RELAY, laptops, pairLaptop, pushSupported, pushOn, setPush, fetchF
 import { markdown } from '/md.js';
 import { Talk, Mic } from '/talk.js';
 import { canTalk } from '/voice.js';
+import { useRelayList, JoinRequests, RelayLaptops } from '/relaylist.js';
 import { html, Icon, Act, Danger, Sheet, Choice, Code, FolderPicker, useStore, ago, folderName, MODES, AGENTS, EFFORTS, modeName, noFolder, projectName } from '/ui.js';
 
 const go = (to) => { location.hash = to; };
@@ -174,7 +175,8 @@ function Home({ list, add }) {
   const questions = texts.filter(({ t }) => openText(t));
   const day = Date.now() - 86_400_000;
   const messages = texts.filter(({ t }) => !openText(t) && Math.max(t.at, t.answeredAt || 0, ...t.replies.map((r) => r.at)) > day).slice(0, 6);
-  const waiting = asks.length + questions.length;
+  const relay = useRelayList(list);
+  const waiting = asks.length + questions.length + (relay.data?.asking?.length || 0);
   const working = chats.filter(({ l, x }) => l.state === 'ready' && x.status === 'working').sort(newest);
   const review = all(list, 'tasks').filter(({ x }) => x.status === 'review').sort(newest);
   const ready = list.some((l) => l.state === 'ready');
@@ -187,6 +189,7 @@ function Home({ list, add }) {
     ${old.length > 0 && html`<div class="card notice"><b>Update Agent Deck on ${old.map((l) => l.name).join(' and ')}</b><small>Run the new Install.cmd there to get the desktop apps' chats, settings and files.</small></div>`}
     <${Updates} list=${list} />
     <h1 class="hero">${headline}</h1>
+    <${JoinRequests} relay=${relay} />
     ${asks.map(({ l, chat, item }) => html`<${Request} key=${item.id} l=${l} chat=${chat} item=${item} showChat />`)}
     ${questions.map(({ l, t }) => html`<${TextCard} key=${t.id} l=${l} t=${t} many=${many} />`)}
     ${messages.length > 0 && html`<section><h2>Messages</h2>${messages.map(({ l, t }) => html`<${TextCard} key=${t.id} l=${l} t=${t} many=${many} />`)}</section>`}
@@ -730,8 +733,11 @@ function LaptopPage({ l }) {
 }
 
 function Laptops({ list, add }) {
+  const relay = useRelayList(list);
   return html`<main class="page"><header class="top"><h1>Laptops</h1><button type="button" class="btn main small" onClick=${() => add('pair')}>Add laptop</button></header>
-    ${list.map((l) => html`<${LaptopCard} key=${l.id} l=${l} />`)}</main>`;
+    ${list.map((l) => html`<${LaptopCard} key=${l.id} l=${l} />`)}
+    <${JoinRequests} relay=${relay} />
+    <${RelayLaptops} relay=${relay} /></main>`;
 }
 
 /* ---------- Terminal ---------- */

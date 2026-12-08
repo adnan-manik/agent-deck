@@ -10,6 +10,9 @@ import qrcode from 'qrcode-terminal';
 import { config, saveConfig, HOME, PORT, readJson } from './store.js';
 import { setPin, newCode, newPairCode, revoke } from './auth.js';
 import { VERSION, needNode, newer, relayVersion, relayExists, deploy } from './deploy.js';
+import { checkCode } from './relay.js';
+
+const LISTS = '0.3.7'; // relays from this version on keep a list of laptops, and approve new ones from the phone
 
 const SELF = fileURLToPath(import.meta.url);
 const say = (s = '') => console.log(s);
@@ -54,34 +57,51 @@ async function setupRelay() {
   const old = config().relay;
   if (old) return updateRelay(old);
   say('\nAgent Deck reaches your phone through a small relay on your own free Cloudflare account. All your laptops share one.');
-  let key, url, version;
-  if (/^y/i.test(await ask('Is Agent Deck 0.2 or newer already set up on another laptop of yours? (y/n) '))) {
-    say('On that laptop, run "agent-deck relay". It shows an address and a join code.');
-    while (!url) { try { url = new URL(await ask('Address: ')).origin; } catch { say('The address starts with https://'); } }
-    key = (await ask('Join code: ')).toUpperCase().replace(/[^A-Z0-9]/g, '');
-  } else {
-    needNode();
-    say('\nChecking your Cloudflare account. If a browser page opens, sign in or make a free account, then choose Allow.');
-    const exists = relayExists(say);
-    if (exists !== false) {
-      say(exists ? '\nThis Cloudflare account already has an Agent Deck relay. Making a new one cuts off every laptop and phone that uses it.'
-        + '\nTo join it instead, run "agent-deck relay" on a laptop that uses it, then run "agent-deck setup" here and answer y.'
-        : "\nAgent Deck couldn't check whether this account already has a relay.");
-      if ((await ask('To make a new relay anyway, type replace: ')).toLowerCase() !== 'replace') throw new Error('Nothing was changed.');
-    }
-    key = newCode(16);
-    url = await deploy(key);
-    version = VERSION;
+  if (/^y/i.test(await ask('Is Agent Deck already set up on another laptop of yours? (y/n) '))) return joinRelay();
+  needNode();
+  say('\nChecking your Cloudflare account. If a browser page opens, sign in or make a free account, then choose Allow.');
+  const exists = relayExists(say);
+  if (exists !== false) {
+    say(exists ? '\nThis Cloudflare account already has an Agent Deck relay. Sending it again from this laptop keeps the laptops that are on it.'
+      + ` Laptops set up with Agent Deck older than ${LISTS} ask to join again: approve them on your phone.`
+      : "\nAgent Deck couldn't check whether this account already has a relay.");
+    if (!/^y/i.test(await ask('Send the relay from this laptop? (y/n) '))) throw new Error('Nothing was changed. To join the relay instead, run "agent-deck setup" again and answer y.');
   }
-  saveConfig({ relay: { url, key, room: newCode(4), version, owner: !!version } });
+  const key = newCode(16);
+  const url = await deploy(key);
+  saveConfig({ relay: { url, key, room: newCode(4), version: VERSION, owner: true } });
+}
+
+// A laptop joins with a key of its own, and you approve it on your phone. Older relays still need the shared join code.
+async function joinRelay() {
+  say('\nThe relay\'s address is the one the Agent Deck app opens on your phone, like https://agent-deck.you.workers.dev');
+  let url;
+  while (!url) { try { url = new URL(await ask('Address: ')).origin; } catch { say('The address starts with https://'); } }
+  const live = await relayVersion(url);
+  if (live === null) throw new Error(`Couldn't reach the relay at ${url}. Check the address and that this laptop is online, then run "agent-deck setup" again.`);
+  if (newer(LISTS, live)) {
+    say('That relay is from an older Agent Deck, so it needs its join code. On a laptop that uses it, run "agent-deck relay".');
+    const key = (await ask('Join code: ')).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return saveConfig({ relay: { url, key, room: newCode(4) } });
+  }
+  const key = newCode(16);
+  saveConfig({ relay: { url, key, room: newCode(4) } });
+  say(`\nThis laptop asks to join your relay. On your phone, open Agent Deck and approve "${config().name}" on Home.`);
+  say(`The phone shows a check code: it should be ${checkCode(key)}.`);
 }
 
 async function relayReady() {
-  for (let i = 0; i < 180; i++) {
+  let asked = false;
+  for (let i = 0; i < 900; i++) {
     const { relay } = readJson('service.json', {});
     if (relay === 'connected') return say('This laptop is connected to the relay.');
-    if (/refused/.test(relay || '')) throw new Error(`${relay} Another laptop may have set up a new relay. On a laptop that uses it, run "agent-deck relay" for its join code. Then run "agent-deck relay forget" and "agent-deck setup" here, and answer y.`);
-    if (i === 5) say("Waiting for the relay. A new one can take a few minutes to come online...");
+    if (/refused/.test(relay || '')) {
+      throw new Error(`${relay} If you removed it on the phone by mistake, open Laptops on the phone, find it under "Removed", and let it ask again.`
+        + ' If another laptop set up a new relay, run "agent-deck relay forget", then "agent-deck setup", and answer y.');
+    }
+    if (/^Waiting for approval/.test(relay || '') && !asked) { asked = true; say('\nWaiting for you to approve it on your phone...'); }
+    if (i === 5 && !asked) say('Waiting for the relay. A new one can take a few minutes to come online...');
+    if (i === 180 && !asked) break;
     await new Promise((r) => setTimeout(r, 1000));
   }
   say(`Not connected yet: ${readJson('service.json', {}).relay || 'no answer'}\nThis laptop keeps trying. Run "agent-deck relay" to check, then "agent-deck pair".`);
@@ -137,7 +157,9 @@ const commands = {
     const { relay } = config();
     if (!relay) return say('This laptop has no relay. Run "agent-deck setup".');
     if (process.argv[3] === 'forget') { saveConfig({ relay: null }); return say('Forgotten. Run "agent-deck setup" to connect again.'); }
-    say(`Address:    ${relay.url}\nJoin code:  ${spaced(relay.key)}   (only for your own laptops)\nStatus:     ${readJson('service.json', {}).relay || 'not running'}`);
+    if (process.argv[3] === 'code') return say(`Join code:  ${spaced(relay.key)}   (only for laptops with Agent Deck older than ${LISTS}; keep it to yourself)`);
+    say(`Address:     ${relay.url}\nCheck code:  ${checkCode(relay.key)}\nStatus:      ${readJson('service.json', {}).relay || 'not running'}`);
+    say('\nTo add a laptop: run Install.cmd on it, answer y, give it this address, then approve it on your phone.');
   },
   async start() {
     const { startServer } = await import('./server.js');
@@ -162,7 +184,8 @@ const commands = {
   },
   help() {
     say(`agent-deck setup            set a PIN, set up the relay, start, and pair your phone
-agent-deck relay            show the address and join code for your other laptops
+agent-deck relay            show the relay's address, for adding a laptop
+agent-deck relay forget     leave the relay, to join it again or set up another
 agent-deck pair             show a new pairing code
 agent-deck stop             stop, so no phone can connect
 agent-deck start            run in this window

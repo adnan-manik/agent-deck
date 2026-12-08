@@ -28,7 +28,7 @@ Agent Deck puts a small service on each laptop and an app on your phone. From th
 ```
 
 - **`src/`** is the laptop service (Node.js). It listens on `127.0.0.1` only and connects out to the relay, so nothing on the laptop is opened to the internet. It runs the agents through the Claude Agent SDK, the Codex app-server and the Gemini CLI's ACP mode, and reads their chat files to list the desktop apps' chats.
-- **`relay/`** is a Cloudflare Worker with one Durable Object room per laptop. It serves the phone app and passes sealed messages between phones and laptops. Laptops prove who they are with a key whose hash is stored in the Worker.
+- **`relay/`** is a Cloudflare Worker with one Durable Object room per laptop. It serves the phone app and passes sealed messages between phones and laptops. Each laptop has its own key, and the relay keeps the list of keys and the room each one opens in its own storage, so sending the relay again never changes who can connect. A laptop with a key the relay doesn't know is asked to wait, and shows on the phone, which approves it through a laptop already on the list. The key of the laptop that sent the relay may take a room nobody has yet: that's how the first laptop, and laptops set up before 0.3.7, get on.
 - **`app/`** is the phone app: Preact and htm, with no build step. It works as an installable web app on iPhone and inside the Android app.
 - **`android/`** is a small Android wrapper (plain Java, no Gradle) that adds notifications, fingerprint unlock and opening files in other apps. `app/agent-deck.apk` is a prebuilt copy.
 - **Encryption** (`app/secure.js`, used by both sides): every connection makes new ECDH keys, mixed with a secret both sides already share (the pairing code the first time, the phone's own key after that). Messages are sealed with AES-GCM and numbered, so a relay can't read, change, replay or reorder them.
@@ -50,7 +50,7 @@ agent-deck setup
 - **Android:** download and install the app, then go back to the page and tap "Open the app and pair".
 - **iPhone:** in Safari, tap Share, then "Add to Home Screen", open Agent Deck from the home screen and type the pairing code.
 
-To add another laptop, run `agent-deck relay` on the first one. It shows an address and a join code to type in when you run `agent-deck setup` on the new laptop.
+To add another laptop, run Install.cmd (or `agent-deck setup`) on it, answer **y**, and give it your relay's address, the one the app opens on your phone. The new laptop asks to join, and you approve it on Home on your phone. Check that the code the phone shows matches the one the laptop shows. Relays from before 0.3.7 still need the join code from `agent-deck relay code`.
 
 Sign in to the agents on each laptop: `claude auth login` for Claude Code (the Claude desktop app signs in separately), the Codex app for Codex, and `gemini` for Gemini CLI.
 
@@ -62,7 +62,8 @@ Sign in to the agents on each laptop: `claude auth login` for Claude Code (the C
 | --- | --- |
 | `agent-deck setup` | Set up, or start again after `stop` |
 | `agent-deck pair` | A new pairing code (works once, for 10 minutes) |
-| `agent-deck relay` | Address and join code for your other laptops |
+| `agent-deck relay` | The relay's address, this laptop's check code and its connection |
+| `agent-deck relay forget` | Leave the relay, to join it again or set up another |
 | `agent-deck phones` | List paired phones |
 | `agent-deck remove <id>` | Remove a phone, for example a lost one |
 | `agent-deck pin` | Change the PIN |
@@ -114,7 +115,7 @@ Each laptop checks [the latest release](https://github.com/adnan-manik/agent-dec
 
 1. Each laptop downloads `agent-deck-<version>.tgz` from the release and checks it against the SHA-256 checksum GitHub shows for it.
 2. A small installer (`src/installer.mjs`) runs on its own, stops the service, runs `npm install -g` on the download and starts the service again. The laptop is offline for a minute or two. `~/.agent-deck/updates/install.log` says what happened.
-3. The laptop that set up the relay sends the new relay to Cloudflare, using the sign-in Wrangler saved when you set it up. The relay then serves the new app, and the phone offers to load it. Other laptops never send the relay, because they may be signed in to a different Cloudflare account.
+3. The laptop that set up the relay sends the new relay to Cloudflare, using the sign-in Wrangler saved when you set it up. The relay then serves the new app, and the phone offers to load it. It only does so while the relay takes its key, so it can never overwrite a relay that another laptop has since set up. Other laptops never send the relay, because they may be signed in to a different Cloudflare account.
 4. The Android app is only reinstalled when its own part changed (`app/apk.json`). The phone then offers "Update the Android app", and Android asks you to confirm the install.
 
 Each laptop's page in the app shows its version, with **Check for updates**. A fork gets its updates from the repository named in its `package.json`.

@@ -151,6 +151,65 @@ test('the phone reconnects after the laptop, or the relay, was off', async () =>
   c.ws.close();
 });
 
+const until = async (test, ms = 70_000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(250)) if (await test()) return; throw new Error('Timed out'); };
+const hash = (k) => crypto.createHash('sha256').update(k).digest('hex');
+
+test('a laptop the relay does not know asks to join, the phone approves it, and it stays on when the relay is sent again', async () => {
+  const other = await startService({}, undefined, { url: URL_, key: 'ANOTHERKEY234567', room: 'OLDA' });
+  const status = () => { try { return JSON.parse(fs.readFileSync(path.join(other.home, 'service.json'), 'utf8')).relay; } catch { return null; } };
+  try {
+    await until(() => /^Waiting for approval/.test(status() || ''));
+    let p = await paired();
+    let list = await p.call('relay.laptops');
+    assert.deepEqual(list.laptops.map((l) => [l.room, l.you]), [[ROOM, true]], 'the laptop that sent the relay put itself on the list');
+    const asking = list.asking.find((x) => x.room === 'OLDA');
+    assert.ok(asking && !asking.taken);
+    assert.equal(asking.check, hash('ANOTHERKEY234567').slice(0, 8));
+
+    // Someone else asking for a place that's taken needs an explicit replace.
+    const ws = new WS(`${URL_.replace('http', 'ws')}/ws/laptop/${ROOM}`, { headers: { Authorization: 'Bearer STRANGERKEY23456' } });
+    assert.match(await new Promise((r) => { ws.on('open', () => r('open')); ws.on('error', (e) => r(e.message)); }), /423/);
+    const stranger = (await p.call('relay.laptops')).asking.find((x) => x.hash === hash('STRANGERKEY23456'));
+    assert.equal(stranger.taken, true);
+    await assert.rejects(p.call('relay.approve', { hash: stranger.hash }), /already has this place/);
+    await p.call('relay.decline', { hash: stranger.hash });
+
+    list = await p.call('relay.approve', { hash: asking.hash });
+    assert.deepEqual(list.laptops.map((l) => l.room).sort(), ['OLDA', ROOM]);
+    await until(() => status() === 'connected');
+    p.ws.close();
+
+    // Sent again with another laptop's key: the list stays, and both laptops get back on.
+    await stopRelay();
+    const conf = JSON.parse(fs.readFileSync(path.join(dir, 'wrangler.json'), 'utf8')); // only the sender's key changes; its storage stays, as on Cloudflare
+    fs.writeFileSync(path.join(dir, 'wrangler.json'), JSON.stringify({ ...conf, vars: { KEY_HASH: hash('SOMEOTHERSENDER9') } }));
+    await startRelay();
+    await until(() => status() === 'connected');
+    p = await connected({ code: await s.newCode() }).then(async (c) => { c.ws.close(); return paired(); });
+    await assert.rejects(p.call('relay.remove', { room: ROOM }), /can't remove itself/);
+
+    // Removed: cut off at once, and it doesn't come back asking.
+    list = await p.call('relay.remove', { room: 'OLDA' });
+    assert.deepEqual(list.laptops.map((l) => l.room), [ROOM]);
+    await until(() => /refused/.test(status() || ''));
+    await sleep(3000);
+    list = await p.call('relay.laptops');
+    assert.ok(!list.asking.some((x) => x.room === 'OLDA'));
+    assert.ok(list.removed.some((x) => x.room === 'OLDA'));
+    // Let back in by mistake-proofing: it may ask again, and then be approved.
+    await p.call('relay.allow', { hash: hash('ANOTHERKEY234567') });
+    await until(async () => (await p.call('relay.laptops')).asking.some((x) => x.room === 'OLDA'));
+    p.ws.close();
+  } finally { other.stop(); }
+});
+
+test('the list of laptops is only for laptops on the relay', async () => {
+  const ask = (headers) => fetch(`${URL_}/ws/laptops`, { headers }).then((r) => r.status);
+  assert.equal(await ask({ Authorization: 'Bearer NOTONTHELIST2345' }), 403);
+  assert.equal(await ask({ Authorization: `Bearer ${KEY}`, Origin: URL_ }), 403, 'never from a web page');
+  assert.equal(await ask({ Authorization: `Bearer ${KEY}` }), 200);
+});
+
 test('a removed phone is cut off and stays out', async () => {
   const { call, closed, me } = await paired();
   call('phones.remove', { id: me.id }).catch(() => {});

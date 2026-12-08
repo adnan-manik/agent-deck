@@ -15,7 +15,7 @@ import { createWhatsApp } from './whatsapp.js';
 import { readFile, headers, ROOT } from './site.js';
 import { listFiles, readFile as readPiece, receive } from './files.js';
 import { listApps, openApp } from './apps.js';
-import { connectRelay } from './relay.js';
+import { connectRelay, relayLaptops } from './relay.js';
 import { createUpdates } from './update.js';
 import { createCalls } from './calls.js';
 import { createTexts } from './texts.js';
@@ -24,7 +24,7 @@ import { clip } from './agents/rpc.js';
 
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 // What this laptop can do, so a newer phone app hides what an older laptop lacks.
-const FEATURES = ['native', 'settings', 'files', 'upload', 'apps', 'bio', 'alerts', 'update', 'calls', 'texts', 'voice'];
+const FEATURES = ['native', 'settings', 'files', 'upload', 'apps', 'bio', 'alerts', 'update', 'calls', 'texts', 'voice', 'laptops'];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.apk': 'application/vnd.android.package-archive', '.webmanifest': 'application/manifest+json' };
 const HEADERS = headers('ws://localhost:* ws://127.0.0.1:*');
 
@@ -130,6 +130,12 @@ Open Agent Deck to answer, or reply here.` });
     'push.subscribe': (p, ws) => subscribe(ws.phone.id, p.subscription),
     'whatsapp.connect': (p) => whatsapp.connect(p), 'whatsapp.turn': (p) => whatsapp.turn(p), 'whatsapp.forget': () => whatsapp.forget(),
     phones: (_, ws) => config().phones.map((p) => ({ id: p.id, name: p.name, added: p.added, me: p.id === ws.phone.id })),
+    // The relay's list of laptops: approving a new one, or removing one, is done from the phone through a laptop already on it.
+    'relay.laptops': () => relayLaptops(),
+    'relay.approve': async (p, ws) => { const r = await relayLaptops({ do: 'approve', hash: String(p.hash), replace: !!p.replace }); audit('approved a laptop on the relay', ws.phone.name); return r; },
+    'relay.decline': async (p, ws) => { const r = await relayLaptops({ do: 'decline', hash: String(p.hash) }); audit('declined a laptop on the relay', ws.phone.name); return r; },
+    'relay.remove': async (p, ws) => { const r = await relayLaptops({ do: 'remove', room: String(p.room) }); audit('removed a laptop from the relay', ws.phone.name); return r; },
+    'relay.allow': (p) => relayLaptops({ do: 'allow-asking', hash: String(p.hash) }),
     'phones.remove': (p) => { auth.revoke(p.id); for (const ws of sockets) if (ws.phone?.id === p.id) ws.close(4001, 'removed'); },
     folders: (p) => folders(p, chats),
     'chat.create': (p) => chats.create(p), 'chat.items': (p) => chats.items(p.id), 'chat.send': (p) => chats.send(p), 'chat.answer': (p) => chats.answer(p),

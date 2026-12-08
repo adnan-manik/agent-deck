@@ -1,6 +1,6 @@
 // Keeps a copy of the app so it opens even when the laptop it came from is off, and shows notifications.
 const CACHE = 'agent-deck-1';
-const APP = ['/', '/app.js', '/ui.js', '/lib.js', '/secure.js', '/md.js', '/voice.js', '/talk.js', '/ui.css', '/manifest.webmanifest', '/icon-192.png',
+const APP = ['/', '/app.js', '/ui.js', '/lib.js', '/secure.js', '/md.js', '/voice.js', '/talk.js', '/relaylist.js', '/ui.css', '/manifest.webmanifest', '/icon-192.png',
   ...['preact.mjs', 'hooks.mjs', 'htm.mjs', 'xterm.mjs', 'xterm.css', 'fit.mjs', 'text.woff2', 'mono.woff2'].map((f) => `/vendor/${f}`)];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(APP))); });
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
