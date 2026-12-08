@@ -146,6 +146,14 @@ final class Page {
         @JavascriptInterface public void bioRemove(String id) { Fingerprint.remove(c, id); }
         @JavascriptInterface public String openFile(String name, String type, String base64) { return Shared.open(c, name, type, base64); }
 
+        // Talking with an agent (Voice.java). Each speak and hear has an id the page hears back with.
+        @JavascriptInterface public boolean canTalk() { return Voice.available(c); }
+        @JavascriptInterface public void speak(String id, String text) { main.post(() -> Voice.speak(c, id, text)); }
+        @JavascriptInterface public void stopSpeaking() { main.post(Voice::stopSpeaking); }
+        @JavascriptInterface public void hear(String id) { main.post(() -> Voice.listen(c, id)); }
+        @JavascriptInterface public void stopHearing(boolean keep) { main.post(() -> Voice.stopListening(keep)); }
+        @JavascriptInterface public void awake(boolean on) { main.post(() -> Voice.awake(on)); }
+
         @JavascriptInterface public void ring(String call, String title, String text, String path) { main.post(() -> Ring.start(c, call, title, text, path)); }
         @JavascriptInterface public void stopRing(String call) { main.post(() -> Ring.stop(c, call)); }
 

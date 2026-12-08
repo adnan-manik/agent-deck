@@ -54,7 +54,11 @@ export function createServer({ port = PORT, key = localKey(), project = path.bas
       if (t.state !== 'open' || Date.now() >= until - 500) return t;
     }
   }
-  const outcome = (t, id) => (t.state === 'answered' ? reply(`They answered: ${t.answer}`)
+  const outcome = (t, id) => (t.state === 'answered' ? reply(t.voice
+    ? `They answered by voice: ${t.answer}
+
+They're listening on the phone, so keep what you send them next short and easy to follow by ear.`
+    : `They answered: ${t.answer}`)
     : t.state === 'open' ? reply(`No answer yet. The question is still on their phone. To keep waiting, call wait_for_answer with id "${id}".`)
       : reply("That question can't be answered any more."));
 

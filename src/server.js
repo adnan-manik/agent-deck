@@ -24,7 +24,7 @@ import { clip } from './agents/rpc.js';
 
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 // What this laptop can do, so a newer phone app hides what an older laptop lacks.
-const FEATURES = ['native', 'settings', 'files', 'upload', 'apps', 'bio', 'alerts', 'update', 'calls', 'texts'];
+const FEATURES = ['native', 'settings', 'files', 'upload', 'apps', 'bio', 'alerts', 'update', 'calls', 'texts', 'voice'];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.apk': 'application/vnd.android.package-archive', '.webmanifest': 'application/manifest+json' };
 const HEADERS = headers('ws://localhost:* ws://127.0.0.1:*');
 
@@ -202,11 +202,11 @@ Open Agent Deck to answer, or reply here.` });
       if (p.method === 'notify' || p.method === 'ask') return done(200, { id: texts.add({ ...p, ask: p.method === 'ask' }).id });
       if (p.method === 'wait') {
         const t = await texts.wait(String(p.id), Math.min(Math.max(Number(p.ms) || 0, 0), 110_000), (f) => res.on('close', f));
-        return done(200, { state: t.state, answer: t.answer || null });
+        return done(200, { state: t.state, answer: t.answer || null, voice: !!t.voice });
       }
       if (p.method === 'inbox') return done(200, { messages: texts.inbox(String(p.session), { peek: !!p.peek }) });
       if (p.method === 'call') {
-        const said = await calls.call({ chat: { id: `session:${p.session}`, title: String(p.project || '') }, agent: String(p.agent || 'Claude'), reason: p.reason, outside: true });
+        const said = await calls.call({ chat: { id: `session:${p.session}`, title: String(p.project || '') }, agent: String(p.agent || 'Claude'), reason: p.reason, outside: true, session: String(p.session || '') });
         return done(200, { said });
       }
       done(404, { error: 'Unknown request' });

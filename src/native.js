@@ -7,6 +7,7 @@ import { listSessions, getSessionInfo, renameSession } from '@anthropic-ai/claud
 import { claudeTranscript } from './agents/claude.js';
 import { findCodex, toItem } from './agents/codex.js';
 import { rpcProcess, clip } from './agents/rpc.js';
+import { withoutVoice } from './voice.js';
 
 const CLAUDE_DIR = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');
 const CODEX_DIR = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions');
@@ -18,7 +19,7 @@ async function claudeList(limit) {
   const list = await listSessions({ limit });
   return list.filter((s) => s.cwd).map((s) => ({
     id: nativeKey('claude', s.sessionId), agent: 'claude', nativeId: s.sessionId, cwd: s.cwd, updatedAt: s.lastModified,
-    title: clip((s.customTitle || s.summary || s.firstPrompt || 'Untitled').replace(/\s+/g, ' '), 120),
+    title: clip((s.customTitle || s.summary || withoutVoice(s.firstPrompt) || 'Untitled').replace(/\s+/g, ' '), 120),
   }));
 }
 
@@ -35,7 +36,7 @@ async function codex(method, params) {
       cwd: os.homedir(), shell: /\.cmd$/i.test(exe), onNotify() {}, onRequest() { throw new Error('read only'); },
       onExit: () => { if (reader?.rpc === rpc) reader = null; },
     });
-    reader = { rpc, ready: rpc.call('initialize', { clientInfo: { name: 'agent-deck', title: 'Agent Deck', version: '0.3.5' }, capabilities: null }).then(() => rpc.notify('initialized')) };
+    reader = { rpc, ready: rpc.call('initialize', { clientInfo: { name: 'agent-deck', title: 'Agent Deck', version: '0.3.6' }, capabilities: null }).then(() => rpc.notify('initialized')) };
   }
   const { rpc, ready } = reader;
   await ready;
@@ -45,10 +46,10 @@ async function codexList(limit) {
   const { data } = await codex('thread/list', { limit, sortKey: 'updated_at', sourceKinds: ['cli', 'vscode', 'exec', 'appServer'] });
   return data.filter((t) => t.cwd && !t.ephemeral).map((t) => ({
     id: nativeKey('codex', t.id), agent: 'codex', nativeId: t.id, cwd: t.cwd, updatedAt: t.updatedAt * 1000,
-    title: clip((t.name || t.preview || 'Untitled').replace(/\s+/g, ' '), 120),
+    title: clip((t.name || withoutVoice(t.preview) || 'Untitled').replace(/\s+/g, ' '), 120),
   }));
 }
-const userText = (content = []) => content.map((c) => (c.type === 'text' ? c.text : c.path ? `[${path.basename(c.path)}]` : '')).filter(Boolean).join('\n');
+const userText = (content = []) => withoutVoice(content.map((c) => (c.type === 'text' ? c.text : c.path ? `[${path.basename(c.path)}]` : '')).filter(Boolean).join('\n'));
 export async function codexTranscript(threadId) {
   const { thread } = await codex('thread/read', { threadId, includeTurns: true });
   const out = [];

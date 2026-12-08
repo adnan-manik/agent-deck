@@ -65,6 +65,20 @@ test('a task runs, asks permission, and lands in review', async () => {
   c.ws.close();
 });
 
+test('a spoken message reaches the agent with its note, and shows without it', async () => {
+  const { c } = await pairAndUnlock(s);
+  const chat = await c.call('chat.create', { agent: 'gemini', cwd: os.tmpdir() });
+  await c.call('chat.send', { id: chat.id, text: 'Write notes', voice: true });
+  const ask = await c.until((m) => m.ev === 'item' && m.data.chatId === chat.id && m.data.item.state === 'open');
+  await c.call('chat.answer', { id: chat.id, requestId: ask.data.item.id, choice: 'deny' });
+  await c.until((m) => m.ev === 'chat' && m.data.id === chat.id && m.data.status === 'idle');
+  const { items } = await c.call('chat.items', { id: chat.id });
+  assert.deepEqual(items.filter((i) => i.kind === 'user').map((i) => i.text), ['Write notes']);
+  assert.equal(items.find((i) => i.kind === 'agent').text, 'Working on it. (heard it was spoken)');
+  assert.equal((await c.call('chat.items', { id: chat.id })).chat.title, 'Write notes');
+  c.ws.close();
+});
+
 test('a terminal runs commands and remembers its output', async () => {
   const { c } = await pairAndUnlock(s);
   const t = await c.call('term.open', { cwd: os.tmpdir(), cols: 60, rows: 20 });

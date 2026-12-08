@@ -1,0 +1,99 @@
+// Talking with an agent: its words are read aloud, and what you say is written down and sent.
+// The Android app does both with the phone's own speech (Voice.java). setVoice() swaps in a stand-in, for testing.
+const NATIVE = window.AgentDeckApp;
+let n = 0;
+const saying = new Map(), hearing = new Map();
+window.voiceSaid = (id, ok) => { const f = saying.get(id); saying.delete(id); f?.(ok); };
+window.voiceHeard = (id, text, how) => hearing.get(id)?.(text, how);
+
+const android = {
+  can: () => !!(NATIVE?.hear && NATIVE.canTalk()),
+  say: (text) => new Promise((done) => { const id = `say${++n}`; saying.set(id, done); NATIVE.speak(id, text); }),
+  quiet: () => NATIVE.stopSpeaking(),
+  // update(how, text) hears "ready" and "partial"; the promise ends with { text, how }: done, nothing, denied, cancelled or error.
+  hear(update) {
+    const id = `hear${++n}`;
+    const done = new Promise((end) => hearing.set(id, (text, how) => {
+      if (how === 'ready' || how === 'partial') { update?.(how, text || ''); return; }
+      hearing.delete(id);
+      end({ text: (text || '').trim(), how });
+    }));
+    NATIVE.hear(id);
+    return { done, finish: () => NATIVE.stopHearing(true), cancel: () => NATIVE.stopHearing(false) };
+  },
+  awake: (on) => NATIVE.awake?.(on),
+};
+
+let use = android;
+export const setVoice = (stand) => { use = stand; };
+export const canTalk = () => { try { return !!use.can(); } catch { return false; } };
+
+// Long words are read a piece at a time; stopSpeaking() stops the rest.
+let round = 0;
+export async function speak(text) {
+  const mine = ++round;
+  for (const piece of pieces(text)) {
+    if (mine !== round) return false;
+    if (!(await use.say(piece)) || mine !== round) return false;
+  }
+  return true;
+}
+export function stopSpeaking() { round++; try { use.quiet(); } catch { /* nothing was speaking */ } }
+export const listen = (update) => use.hear(update);
+export const keepAwake = (on) => { try { use.awake(on); } catch { /* not in the app */ } };
+
+function pieces(text, max = 2500) {
+  const out = [];
+  let rest = text.trim();
+  while (rest.length > max) {
+    const cut = Math.max(rest.lastIndexOf('. ', max), rest.lastIndexOf('\n', max));
+    const at = cut > max / 3 ? cut + 1 : max;
+    out.push(rest.slice(0, at).trim());
+    rest = rest.slice(at).trim();
+  }
+  return rest ? [...out, rest] : out;
+}
+
+// Markdown as it should sound: no code, tables, links or symbols, and not too long to listen to.
+export function spoken(md, longest = 900) {
+  let code = false, table = false;
+  let text = String(md || '')
+    .replace(/```[\s\S]*?(```|$)/g, () => { code = true; return '\n'; })
+    .split('\n').filter((line) => { if (/^\s*\|.*\|\s*$/.test(line)) { table = true; return false; } return true; }).join('\n')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, 'a link')
+    .replace(/`([^`]+)`/g, (_, c) => (c.length > 40 ? 'some code' : c))
+    .replace(/^\s{0,3}#{1,6}\s+(.*)$/gm, '$1.')
+    .replace(/^\s*[-*+]\s+/gm, '')
+    .replace(/^\s*(\d+)\.\s+/gm, '$1, ')
+    .replace(/\*\*|__|~~|(?<=\s|^)[*_](?=\S)|(?<=\S)[*_](?=\s|$|[.,!?])/g, '')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{2,}/g, '\n')
+    .trim();
+  // Sentences without a full stop at the end of a line run together when read; give each line its stop.
+  text = text.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => (/[.!?:;,]$/.test(l) ? l : `${l}.`)).join(' ');
+  if (text.length > longest) {
+    const cut = text.lastIndexOf('. ', longest);
+    text = `${text.slice(0, cut > longest / 3 ? cut + 1 : longest)} The rest is in the chat.`;
+  }
+  const extra = [code && 'There is code in the chat.', table && 'There is a table in the chat.'].filter(Boolean).join(' ');
+  return [text, extra].filter(Boolean).join(' ');
+}
+
+// A spoken yes or no, strictly: anything unclear is neither, so nothing is allowed by a misheard word.
+export function yesOrNo(said) {
+  const s = said.toLowerCase().replace(/[.!,?]/g, ' ').trim();
+  if (/\b(no|not|don't|dont|deny|stop|cancel|never|wait)\b/.test(s)) return /^(no|nope|deny|don't|dont|do not|cancel|stop)\b/.test(s) ? 'no' : null;
+  return /^(yes|yeah|yep|yup|sure|okay|ok|allow|allow it|go ahead|do it|approved?)\b/.test(s) ? 'yes' : null;
+}
+
+// Which of the choices was said: its number ("two", "option 2") or its words. Otherwise the words themselves.
+const NUMBERS = ['one', 'two', 'three', 'four', 'five', 'six'];
+export function choiceFrom(said, options) {
+  const s = said.toLowerCase().replace(/[.!,?]/g, ' ').replace(/\s+/g, ' ').trim();
+  const num = s.match(/^(?:option |number |the )?(\d|one|two|three|four|five|six)(?: one| option)?$/);
+  if (num) { const i = /\d/.test(num[1]) ? Number(num[1]) - 1 : NUMBERS.indexOf(num[1]); if (options[i]) return options[i]; }
+  const hit = options.filter((o) => s.includes(o.toLowerCase().replace(/[.!,?]/g, '').trim()));
+  return hit.length === 1 ? hit[0] : said;
+}

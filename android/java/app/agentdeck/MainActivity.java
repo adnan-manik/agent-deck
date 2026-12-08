@@ -37,7 +37,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onStart() { super.onStart(); shown = this; if (Page.web == null) attach(); Page.run(CHANGED); }
-    @Override protected void onStop() { if (shown == this) shown = null; Page.run(CHANGED); super.onStop(); }
+    @Override protected void onStop() { if (shown == this) shown = null; Voice.pause(); Page.run(CHANGED); super.onStop(); }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); follow(i); }
     @Override protected void onDestroy() {
         if (asking != null) asking.dismiss();
@@ -108,7 +108,8 @@ public class MainActivity extends Activity {
         } else answer(true);
     }
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
-        answer(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
+        boolean yes = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        if (code == Voice.ASK_MIC) Voice.permission(this, yes); else answer(yes);
     }
     private void answer(boolean yes) {
         Page.run("window.notifyAnswer && notifyAnswer(" + yes + ")");

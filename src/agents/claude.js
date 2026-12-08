@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { withoutVoice } from '../voice.js';
 import { execFileSync } from 'node:child_process';
 import { query, getSessionMessages, createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
@@ -226,7 +227,7 @@ export function ownWords(m) {
   const command = text.match(/<command-name>(.*?)<\/command-name>/)?.[1];
   if (command && /^<command-/.test(text)) return `${command} ${text.match(/<command-args>([\s\S]*?)<\/command-args>/)?.[1] || ''}`.trim();
   if (/^(<(local-command|task-notification|ci-monitor-event|side-sessions-event|agent-message|create-pr-command)|\[Request interrupted by user|Tool loaded\.$)/.test(text)) return '';
-  return text.replace(/<\/?pasted_content[^>]*>/g, '').trim();
+  return withoutVoice(text.replace(/<\/?pasted_content[^>]*>/g, '')).trim();
 }
 export async function claudeTranscript(nativeId, cwd) {
   const out = [];

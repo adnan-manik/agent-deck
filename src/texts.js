@@ -50,13 +50,13 @@ export function createTexts({ changed, sent }) {
     });
   }
 
-  function answer({ id, text }) {
+  function answer({ id, text, voice = false }) {
     const t = find(id);
     if (!t || !t.ask) throw new Error('That message is gone.');
     if (t.state !== 'open') throw new Error(t.state === 'answered' ? 'You already answered this.' : "The session that asked has ended, so there's no one to answer.");
     const said = clip(String(text || '').trim(), 4000);
     if (!said) throw new Error('Write an answer first.');
-    Object.assign(t, { state: 'answered', answer: said, answeredAt: Date.now() });
+    Object.assign(t, { state: 'answered', answer: said, answeredAt: Date.now(), voice: !!voice });
     update(t);
     settle(t);
     return t;

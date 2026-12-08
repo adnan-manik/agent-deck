@@ -92,7 +92,7 @@ test('a question from a Claude session can be answered with a number on WhatsApp
   assert.ok(q.text.body.includes('1. Stripe\n2. PayPal'));
   const answered = local({ method: 'wait', id, ms: 10_000 });
   write('2', q);
-  assert.deepEqual(await answered, { state: 'answered', answer: 'PayPal' });
+  assert.deepEqual(await answered, { state: 'answered', answer: 'PayPal', voice: false });
   await message(/Answer sent/, before);
 
   // A later reply to it isn't an answer any more; it waits in the session's inbox. (WhatsApp allows 12 sends a minute, so no more messages here.)

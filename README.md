@@ -18,6 +18,7 @@ Agent Deck puts a small service on each laptop and an app on your phone. From th
 - **Gemini CLI** chats can also be started from the phone.
 - **Any Claude session can text you.** Sessions in the terminal or the desktop app, not just the ones you start from the phone, can message you, ask you something and hear your answer.
 - **Claude can call you.** When it really needs you, Claude rings your phone like a phone call: Answer opens the chat, and Claude hears whether you answered. Tell it "call me when it's done".
+- **Talk with Claude.** In the Android app, talk instead of typing: the reply is read aloud, and the phone listens for yours. Answering a call starts the same conversation.
 - **Updates in one tap.** Laptops check this repository's releases every few hours. The phone shows what's new, and **Update** installs it on every laptop, then the relay and the app on your phone.
 
 ## How it works
@@ -87,12 +88,25 @@ Messages and questions show on Home in the app, and on WhatsApp if it's connecte
 
 Chats that run through Agent Deck give Claude one extra tool, `call_user` (`src/agents/claude.js`). Its description tells Claude to use it only when it needs you right now: you asked it to call, it's blocked on a decision that can't wait, or something is going wrong. When Claude calls:
 
-- The Android app rings like an incoming call, with your ringtone, until you answer, decline or a minute passes. Answer opens the chat that called.
+- The Android app rings like an incoming call, with your ringtone, until you answer, decline or a minute passes. Answer starts talking with Claude (see [Talking](#talking)); where the phone can't talk, it opens the chat that called.
 - A browser or iPhone gets an urgent notification that stays on screen, and the page rings while it's open.
 - WhatsApp, if connected, gets a message. WhatsApp's agent service only sends messages, so it can't ring.
 - Claude is told whether you answered, declined or missed it, and is asked not to call again for the same thing.
 
 A chat can call at most once every 3 minutes, and no more than 6 calls ring in an hour (`src/calls.js`). Each laptop's page in the app has a switch to turn calls off, and a button to ring your phone as a test. Codex and Gemini can't call yet.
+
+## Talking
+
+The Android app can talk with an agent (`app/talk.js`). It uses the phone's own speech: text-to-speech reads the reply, and Android's speech recognition writes down your answer (`android/java/app/agentdeck/Voice.java`). Nothing is recorded or sent anywhere else. It takes turns:
+
+1. The agent's reply is read aloud, without code, tables or links ("There is code in the chat").
+2. The phone listens. It stops when you pause, or when you tap **Done**.
+3. Your words are sent with a short note that only the agent sees: you're listening, so answer in a few spoken sentences (`src/voice.js`). The chat shows your words without it.
+4. While the agent works the phone waits, and the screen stays on.
+
+Approvals are read out and need a clear "yes" or "no"; anything else is left on the screen. A question with choices takes the choice's number or words. Open it from the microphone at the top of a chat, from **Talk with Claude** on a question from a Claude session, or by answering a call. The microphone in the message box only writes down what you say.
+
+Talking needs the Android app from 0.3.6 on. A browser or iPhone gets everything else, but not talking.
 
 ## Updates
 
@@ -139,6 +153,7 @@ To rebuild the Android app, run `node android/build.mjs` with `ANDROID_TOOLS` se
 ## Limits
 
 - Windows laptops only, for now.
+- Talking takes turns, like a walkie-talkie: you can't interrupt while the agent speaks, except with **Skip**. How well it hears depends on the phone's speech recognition.
 - claude.ai web chats aren't stored on the laptop, so they can't be shown.
 - The Claude desktop app shows messages sent from the phone after you reopen that chat there.
 - The laptop must be on. Agent Deck keeps it awake while an agent works, but closing the lid can still put it to sleep.

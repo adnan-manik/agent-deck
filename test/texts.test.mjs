@@ -81,6 +81,16 @@ test('a call from a session rings the phone and opens no chat', async () => {
   await client.close();
 });
 
+test('an answer said out loud tells the session to keep it short', async () => {
+  const { client, use } = await session();
+  const asked = use('ask', { question: 'Release it today?', wait_seconds: 30 });
+  const t = await phone.until((m) => m.ev === 'text' && m.data.body === 'Release it today?' && m.data.state === 'open');
+  assert.ok(t.data.session, 'the phone knows which session asked, to talk with it');
+  await phone.call('text.answer', { id: t.data.id, text: 'Wait', voice: true });
+  assert.match(await asked, /^They answered by voice: Wait/);
+  await client.close();
+});
+
 test('only the tools get in: no key, a wrong key or a web page is refused', async () => {
   const url = `http://127.0.0.1:${s.port}/local`;
   const body = JSON.stringify({ method: 'notify', body: 'x', session: 'a' });

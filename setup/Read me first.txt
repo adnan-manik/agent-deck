@@ -62,6 +62,12 @@ you get an urgent notification instead. WhatsApp only gets a message, because
 it can't place calls for agents. To turn calls off, or ring your phone as a
 test, open Laptops, choose a laptop, and scroll to Calls.
 
+TALKING
+In the Android app, tap the microphone at the top of a chat to talk with the
+agent instead of typing. Its reply is read aloud, then the phone listens for
+your answer. Answering a call starts the same conversation. Allow the
+microphone the first time. The test call reads back what you say.
+
 WHATSAPP (optional)
 In the app, open Laptops, choose a laptop, and scroll to WhatsApp. Add an agent
 in WhatsApp under Settings > Agents and paste its key. Each laptop needs its own

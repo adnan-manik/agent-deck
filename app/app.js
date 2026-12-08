@@ -3,6 +3,8 @@ import { h, render } from '/vendor/preact.mjs';
 import { useState, useEffect, useRef, useLayoutEffect } from '/vendor/hooks.mjs';
 import { APP, RELAY, laptops, pairLaptop, pushSupported, pushOn, setPush, fetchFile, sendFile, toBase64, toDataUrl, bioReady, bioLaptops, bioUnlock, bioRemember, bioForget, appOutdated, newApp, answerCall } from '/lib.js';
 import { markdown } from '/md.js';
+import { Talk, Mic } from '/talk.js';
+import { canTalk } from '/voice.js';
 import { html, Icon, Act, Danger, Sheet, Choice, Code, FolderPicker, useStore, ago, folderName, MODES, AGENTS, EFFORTS, modeName, noFolder, projectName } from '/ui.js';
 
 const go = (to) => { location.hash = to; };
@@ -62,7 +64,9 @@ function TextCard({ l, t, many }) {
     ${open && t.options.length > 0 && html`<div class="row">${t.options.map((o) => html`<${Act} key=${o} run=${() => send(o)}>${o}<//>`)}</div>`}
     ${t.state !== 'ended' && html`<div class="row reply-box"><input class="input" aria-label=${open ? 'Your answer' : 'Reply'} placeholder=${open ? (t.options.length ? 'Or type your answer' : 'Your answer') : 'Reply'}
       value=${said} onInput=${(e) => setSaid(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && said.trim()) send(said); }} />
+      <${Mic} value=${said} onText=${setSaid} />
       <${Act} class="btn main" disabled=${!said.trim()} run=${() => send(said)}>Send<//></div>`}
+    ${t.state !== 'ended' && t.session && l.has('voice') && canTalk() && html`<a class="btn quiet wide" href=${`#/talk/${l.id}/session/${encodeURIComponent(t.session)}`}><${Icon} name="mic" size="18" />Talk with ${t.agent}</a>`}
   </section>`;
 }
 
@@ -426,6 +430,7 @@ function Chat({ l, id }) {
   return html`<div class="chat">
     <header class="bar"><a class="round" href="#/chats" aria-label="Back to chats"><${Icon} name="back" /></a>
       <div class="grow"><h1>${chat.title}</h1><small>${AGENTS[chat.agent]} in ${projectName(chat.cwd)} on ${l.name}${l.state === 'ready' ? '' : ` (${LAPTOP_STATE[l.state].toLowerCase()})`}</small></div>
+      ${l.has('voice') && canTalk() && html`<a class="round" href=${`#/talk/${l.id}/chat/${cid}`} aria-label=${`Talk with ${AGENTS[chat.agent]}`}><${Icon} name="mic" /></a>`}
       <button type="button" class="round" aria-label="Chat options" onClick=${() => setMenu('menu')}><${Icon} name="more" /></button></header>
     ${l.has('settings') && html`<button type="button" class="settings-chip" onClick=${() => setMenu('settings')}>${settings}<${Icon} name="chevron" size="14" /></button>`}
     <div class="stream" ref=${scroll} onScroll=${(e) => { const s = e.target; stick.current = s.scrollHeight - s.scrollTop - s.clientHeight < 60; }}><div>
@@ -442,6 +447,7 @@ function Chat({ l, id }) {
         <button type="button" aria-label=${`Remove ${f.name}`} onClick=${() => setFiles(files.filter((x) => x.key !== f.key))}><${Icon} name="close" size="14" /></button></span>`)}</div>`}
       ${l.has('upload') && html`<button type="button" class="go quiet" aria-label="Attach a photo or file" onClick=${() => picker.current.click()}><${Icon} name="attach" /></button>
         <input ref=${picker} type="file" multiple hidden onChange=${(e) => { attach([...e.target.files]); e.target.value = ''; }} />`}
+      <${Mic} value=${text} onText=${type} />
       <textarea ref=${box} rows="1" aria-label="Message" placeholder=${busy ? 'Add something' : 'Message'} value=${text} onInput=${(e) => type(e.target.value)}
         onKeyDown=${(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send(); }}></textarea>
       ${busy && !text.trim() && !files.length ? html`<${Act} class="go stop" label="Stop" run=${() => l.call('chat.stop', { id: cid })}><${Icon} name="stop" /><//>`
@@ -862,6 +868,7 @@ function App() {
   const l = laptops.get(lid);
   if (page === 'chat') return html`<${Chat} key=${id} l=${l} id=${id} />`;
   if (page === 'term') return html`<${Terminal} key=${id} l=${l} id=${id} />`;
+  if (page === 'talk') { const [, , kind, who, from] = path.split('/'); return html`<${Talk} key=${`${path} ${l?.state === 'ready'}`} l=${l} kind=${kind} id=${decodeURIComponent(who || '')} from=${from} Request=${Request} />`; }
   const Page = { chats: Chats, tasks: Tasks, laptops: Laptops }[page] || Home;
   const tab = page === 'laptop' ? 'laptops' : page || '';
   const asks = all(list, 'chats').reduce((n, { x }) => n + x.asks.length, 0) + list.reduce((n, l) => n + l.texts.filter(openText).length, 0);

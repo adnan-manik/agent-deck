@@ -1,5 +1,14 @@
 # Changes
 
+## 0.3.6
+
+- **Talk with Claude.** In the Android app, tap the microphone at the top of a chat to talk instead of typing. Claude's reply is read aloud, then the phone listens for your answer and sends it, round and round until you hang up. Claude is told you're listening, so it answers in a few short spoken sentences and leaves code and tables in the chat.
+- **Answering a call starts a conversation.** When Claude calls and you answer in the Android app, you talk with it straight away. A question from a Claude session elsewhere on the laptop can be answered the same way: tap **Talk with Claude** on it.
+- Approvals by voice take a clear "yes" or "no" only, and "always allow" stays on the screen. A question with choices takes "option two" or the choice's words.
+- A microphone button in the message box, and in the answer box of a question, writes down what you say, for typing by voice.
+- The test call ("Ring my phone now, as a test") now reads back what you say, to check that talking works.
+- Install the Android app once more ("Update the Android app"), and allow the microphone the first time you talk.
+
 ## 0.3.5
 
 - **Any Claude session can text you, and hear your answer.** Not just chats started from Agent Deck: sessions in the terminal or the Claude desktop app too. Claude gets five tools: `notify` sends you a message, `ask` asks a question and waits for your answer, `wait_for_answer` keeps waiting, `inbox` reads what you wrote to it, and `call` rings your phone.

@@ -1,6 +1,8 @@
 // Connections to the laptops, and the data each one sends.
 import { SealedSocket } from '/secure.js';
 
+import { canTalk } from '/voice.js';
+
 export const APP = window.AgentDeckApp; // set inside the Android app
 export const RELAY = !!document.querySelector('meta[name=agent-deck-relay]');
 const KEY = 'agent-deck.laptops';
@@ -356,12 +358,16 @@ function stopRinging(id) {
   if (tone && ![...laptops.values()].some((l) => l.ringing.length)) { clearInterval(tone.timer); tone.ctx.close().catch(() => {}); tone = null; }
   changed();
 }
-// Answer opens the chat that called; both tell the agent, which is waiting to hear.
+// Answer opens a voice conversation with the agent that called, where the phone can talk; otherwise the chat that called.
+// Both tell the agent, which is waiting to hear, and whether it's being spoken to.
 export async function answerCall(l, c, yes) {
   l.ringing = l.ringing.filter((x) => x.id !== c.id);
   stopRinging(c.id);
-  if (yes && c.chatId) location.hash = `/chat/${l.id}/${c.chatId}`;
-  await l.sock?.call('call.answer', { id: c.id, answer: yes }).catch(() => {});
+  const where = c.test ? 'test/call' : c.chatId ? `chat/${c.chatId}/call` : c.session ? `session/${encodeURIComponent(c.session)}` : null;
+  const talk = yes && !!where && l.has('voice') && canTalk();
+  if (talk) location.hash = `/talk/${l.id}/${where}`;
+  else if (yes && c.chatId) location.hash = `/chat/${l.id}/${c.chatId}`;
+  await l.sock?.call('call.answer', { id: c.id, answer: yes, voice: talk }).catch(() => {});
 }
 // The Android app's own Answer and Decline buttons.
 window.callAnswered = (id, yes) => {

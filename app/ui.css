@@ -297,6 +297,24 @@ nav [aria-current] { color: var(--accent); }
 .answer .accept > span { background: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .ring-icon { animation: none; } }
 
+/* Talking with an agent */
+.talking { position: fixed; inset: 0; z-index: 40; display: grid; grid-template-rows: auto 1fr auto auto auto; gap: 14px; padding: calc(16px + env(safe-area-inset-top)) 20px calc(36px + env(safe-area-inset-bottom)); background: var(--page); overflow-y: auto; }
+.talking .who { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 12px; }
+.talking .who small { grid-column: 1; }
+.talking .switch { grid-row: 1 / span 2; grid-column: 2; color: var(--soft); min-height: 44px; display: grid; place-items: center; }
+.talking .now { display: grid; align-content: center; justify-items: center; gap: 12px; text-align: center; min-height: 220px; }
+.talking .phase { font-size: 1.375rem; font-weight: 600; }
+.talking .line { max-width: 34ch; color: var(--soft); text-wrap: pretty; max-height: 9.5em; overflow: hidden; }
+.orb { display: grid; place-items: center; width: 112px; height: 112px; border-radius: 50%; background: var(--track); color: var(--accent); }
+.orb.speaking, .orb.listening { animation: ring 1.4s ease-in-out infinite; }
+.orb.listening { background: var(--accent); color: var(--accent-ink); }
+.orb.waiting, .orb.sending { opacity: .6; }
+.talking .log { display: grid; gap: 8px; max-height: 30vh; overflow-y: auto; font-size: .9375rem; }
+.talking .answer { display: flex; justify-content: space-around; }
+.answer button:disabled { opacity: .5; cursor: default; }
+.go.quiet.hearing { background: var(--accent); color: var(--accent-ink); }
+@media (prefers-reduced-motion: reduce) { .orb.speaking, .orb.listening { animation: none; } }
+
 /* Terminal */
 .term { grid-template-rows: auto auto minmax(0, 1fr) auto; background: #0b100e; }
 .term .note { padding: 10px 16px; color: #c3cec8; }

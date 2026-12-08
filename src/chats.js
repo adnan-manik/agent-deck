@@ -7,6 +7,7 @@ import { createClaude, findClaude, claudeModels } from './agents/claude.js';
 import { createCodex, findCodex } from './agents/codex.js';
 import { createGemini, findGemini } from './agents/gemini.js';
 import { nativeChats, transcript, renameNative, watchNative, codexModels } from './native.js';
+import { withVoice } from './voice.js';
 import { keepAwake } from './system.js';
 
 const AGENTS = {
@@ -258,7 +259,8 @@ export function createChats({ broadcast, notify, viewing = () => true, listening
       update(chat, {});
       return chat;
     },
-    async send({ id, text }) {
+    // `voice`: said on the phone, and the reply will be read aloud. The agent is told; the chat shows only what was said.
+    async send({ id, text, voice = false }) {
       const chat = get(id);
       const msg = String(text || '').trim();
       if (!msg) throw new Error('Write a message first.');
@@ -271,7 +273,7 @@ export function createChats({ broadcast, notify, viewing = () => true, listening
       if (task) setTask(task, { status: 'doing' });
       awake();
       // Starting an agent takes a few seconds. The phone gets an answer now and sees any problem in the chat.
-      r.adapter.send(msg).catch((e) => finish(chat, r, e.message));
+      r.adapter.send(voice ? withVoice(msg) : msg).catch((e) => finish(chat, r, e.message));
     },
     answer({ id, requestId, choice, answers, note }) {
       if (!['allow', 'always', 'deny'].includes(choice)) throw new Error('Choose allow or deny.');

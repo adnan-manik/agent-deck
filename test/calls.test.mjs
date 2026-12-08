@@ -28,6 +28,21 @@ test('the agent hears whether the call was answered, declined or missed', async 
   assert.equal(calls.live().length, 0);
 });
 
+test('answered to talk, the agent is told to keep it short and spoken', async () => {
+  const rang = [];
+  const calls = createCalls({ allowed: () => true, ring: (c) => rang.push(c), end: () => {} });
+  const a = calls.call({ chat: chat('a'), agent: 'Claude', reason: 'Pick one' });
+  calls.answer({ id: rang[0].id, answer: true, voice: true });
+  assert.match(await a, /talking with you by voice in this chat/);
+  const b = calls.call({ chat: chat('b'), agent: 'Claude', reason: 'Tests fail', outside: true, session: 'abc' });
+  assert.deepEqual([rang[1].chatId, rang[1].session], [null, 'abc']);
+  calls.answer({ id: rang[1].id, answer: true, voice: true });
+  assert.match(await b, /by voice\. Ask what you need with ask/);
+  const c = calls.call({ chat: chat('c'), agent: 'Claude', reason: 'x' });
+  calls.answer({ id: rang[2].id, answer: false, voice: true });
+  assert.match(await c, /declined/, 'declining is declining, by voice or not');
+});
+
 test("a chat can't ring again for 3 minutes, and no more than 6 calls ring in an hour", async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const rang = [];
