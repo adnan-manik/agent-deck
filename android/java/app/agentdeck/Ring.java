@@ -8,21 +8,34 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.Ringtone;
 import android.media.RingtoneManager;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 
-/** An agent calling: your ringtone, over and over, with Answer and Decline, until you pick or a minute passes. */
+/**
+ * An agent calling: your ringtone, over and over, with Answer and Decline, until you pick or a minute passes.
+ * The app plays the ringtone and vibrates itself, like a phone app does, so a muted notification channel can't keep it quiet.
+ * It follows the phone's ring mode: silent stays silent, vibrate only vibrates.
+ */
 final class Ring {
-    private static final String CHANNEL = "calls";
+    private static final String CHANNEL = "agent-calls"; // the sound is the app's own, so the notification itself is quiet
+    private static final Handler main = new Handler(Looper.getMainLooper());
+    private static Ringtone tone;
+    private static String ringing; // the call that's ringing now
+    private static final Runnable QUIET = () -> quiet(null);
     static int idOf(String call) { return call.hashCode() | 4; }
 
     static void start(Context c, String call, String title, String text, String path) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
+        nm.deleteNotificationChannel("calls"); // the old channel played the sound itself
         NotificationChannel ch = new NotificationChannel(CHANNEL, "Calls from agents", NotificationManager.IMPORTANCE_HIGH);
         ch.setDescription("When an agent needs you right now");
-        ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
-            new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-        ch.enableVibration(true);
-        ch.setVibrationPattern(new long[] { 0, 800, 400, 800, 400, 800, 1200 });
+        ch.setSound(null, null);
+        ch.enableVibration(false);
         ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(ch);
 
@@ -40,11 +53,45 @@ final class Ring {
             .addAction(new Notification.Action.Builder(null, "Decline", decline).build())
             .addAction(new Notification.Action.Builder(null, "Answer", answer).build())
             .build();
-        n.flags |= Notification.FLAG_INSISTENT; // the sound repeats until it's answered, declined or times out
         nm.notify(id, n);
+        loud(c, call);
     }
 
-    static void stop(Context c, String call) { c.getSystemService(NotificationManager.class).cancel(idOf(call)); }
+    private static void loud(Context c, String call) {
+        quiet(null);
+        ringing = call;
+        AudioManager am = c.getSystemService(AudioManager.class);
+        int mode = am.getRingerMode();
+        if (mode == AudioManager.RINGER_MODE_NORMAL) {
+            tone = RingtoneManager.getRingtone(c.getApplicationContext(), RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE));
+            if (tone != null) {
+                tone.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+                tone.setLooping(true);
+                try { tone.play(); } catch (RuntimeException e) { tone = null; }
+            }
+        }
+        if (mode != AudioManager.RINGER_MODE_SILENT) {
+            vibrator = c.getApplicationContext().getSystemService(Vibrator.class);
+            if (vibrator != null && vibrator.hasVibrator()) vibrator.vibrate(VibrationEffect.createWaveform(new long[] { 0, 800, 400, 800, 400, 800, 1200 }, 0));
+        }
+        main.postDelayed(QUIET, 60_000);
+    }
+    private static Vibrator vibrator;
+
+    /** Stops the ringing: of one call, or of any when call is null. */
+    private static void quiet(String call) {
+        if (call != null && !call.equals(ringing)) return;
+        ringing = null;
+        if (tone != null) { try { tone.stop(); } catch (RuntimeException e) { /* already stopped */ } tone = null; }
+        if (vibrator != null) vibrator.cancel();
+        main.removeCallbacks(QUIET);
+    }
+
+    static void stop(Context c, String call) {
+        c.getSystemService(NotificationManager.class).cancel(idOf(call));
+        quiet(call);
+    }
 
     /** The page tells the laptop, which tells the agent. */
     static void answered(Context c, String call, boolean yes) {

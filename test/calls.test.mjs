@@ -37,7 +37,7 @@ test('answered to talk, the agent is told to keep it short and spoken', async ()
   const b = calls.call({ chat: chat('b'), agent: 'Claude', reason: 'Tests fail', outside: true, session: 'abc' });
   assert.deepEqual([rang[1].chatId, rang[1].session], [null, 'abc']);
   calls.answer({ id: rang[1].id, answer: true, voice: true });
-  assert.match(await b, /by voice\. Ask what you need with ask/);
+  assert.match(await b, /on a voice call with them\. Talk with ask/);
   const c = calls.call({ chat: chat('c'), agent: 'Claude', reason: 'x' });
   calls.answer({ id: rang[2].id, answer: false, voice: true });
   assert.match(await c, /declined/, 'declining is declining, by voice or not');

@@ -1,5 +1,13 @@
 # Changes
 
+## 0.3.8
+
+- **A call from Claude is a real conversation.** When you answer in the Android app, Claude says why it called, listens to your answer, and replies out loud, turn after turn, like a phone call. Ask it something back and it answers, doing the work first if it needs to. It says goodbye and hangs up when you're done, or you hang up.
+- Claude sessions in the terminal or the desktop app get this too: `call` takes its first words (`say`) and returns what you said back, `ask` carries the conversation on, and the new `hang_up` says goodbye and ends the call. If you hang up first, Claude is told the call is over.
+- **Calls ring for sure.** The Android app plays your ringtone and vibrates itself, like a phone app, instead of relying on the notification sound, which a muted notification channel could silence. It follows your ring mode: silent stays silent, vibrate only vibrates.
+- When it doesn't catch what you said, it asks you to say it again.
+- Install the Android app once more ("Update the Android app").
+
 ## 0.3.7
 
 - **Add laptops from your phone, without join codes.** Run Install.cmd on the new laptop, answer y, and give it your relay's address (the one the app opens). It asks to join, and you approve it on Home on your phone, after checking the code it shows.

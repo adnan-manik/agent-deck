@@ -23,15 +23,17 @@ export function createCalls({ allowed, ring, end }) {
   }
 
   // `outside`: a session that wasn't started from Agent Deck, so there's no chat to open, and it reaches the phone with its texting tools.
-  async function call({ chat, agent, reason, test = false, outside = false, session = null }) {
+  // With `detail`, the answer comes with how the call went: { said, how }.
+  async function call({ chat, agent, reason, test = false, outside = false, session = null, detail = false }) {
+    const told = (said, how = 'not rung') => (detail ? { said, how } : said);
     const write = outside ? 'Text them what you need with notify or ask instead' : 'Write what you need in the chat instead; it reaches their phone';
-    if (!allowed()) return `Calls are turned off on this laptop, so the phone did not ring. ${write}.`;
+    if (!allowed()) return told(`Calls are turned off on this laptop, so the phone did not ring. ${write}.`);
     const now = Date.now();
     while (made.length && made[0].at < now - 3600_000) made.shift();
     if (made.some((m) => m.chatId === chat.id && m.at > now - SAME_CHAT_GAP) || [...live.values()].some((c) => c.key === chat.id)) {
-      return `You called them a moment ago, so the phone did not ring again. ${write}.`;
+      return told(`You called them a moment ago, so the phone did not ring again. ${write}.`);
     }
-    if (made.length >= PER_HOUR) return `There were already ${PER_HOUR} calls this hour, so the phone did not ring. ${write}.`;
+    if (made.length >= PER_HOUR) return told(`There were already ${PER_HOUR} calls this hour, so the phone did not ring. ${write}.`);
     made.push({ at: now, chatId: chat.id });
     const id = `call_${newId()}`;
     const how = new Promise((res) => {
@@ -41,12 +43,13 @@ export function createCalls({ allowed, ring, end }) {
       ring(shown(c));
     });
     if (outside) {
-      return {
+      const went = await how;
+      return told({
         answered: 'They answered. Ask what you need with ask, which waits for their answer.',
-        talking: "They answered and are talking with you by voice. Ask what you need with ask, as one short spoken question; they'll answer by voice and hear what you send next.",
+        talking: "They answered, and you're on a voice call with them. Talk with ask: it's read aloud, and what they say back comes to you. A few short spoken sentences at a time; if they ask you something, answer it. When the conversation is over, say goodbye with hang_up.",
         declined: "They declined the call, so they can't talk now. Text what you need with notify; they'll read it later. Don't call again for the same thing.",
         missed: "They didn't answer within a minute. Text what you need with notify. Don't call again for the same thing.",
-      }[await how];
+      }[went], went);
     }
     return {
       answered: 'They answered and are opening this chat now. Say what you need in your reply.',

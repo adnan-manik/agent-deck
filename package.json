@@ -1,6 +1,6 @@
 {
   "name": "agent-deck",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "private": true,
   "description": "Run the coding agents on your laptops from your phone.",
   "license": "MIT",

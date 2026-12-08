@@ -17,6 +17,12 @@ const ABOUT = 'These tools reach the user on their phone through Agent Deck, and
   + 'If the user asks you to text them or keep them posted on their phone, do that until they say stop. '
   + 'A tool result may say the user wrote to you from their phone; then call inbox and follow what they wrote.';
 
+// How a voice call goes on, said to Claude after each thing they say.
+const ON_CALL = "You're on a voice call with them. Reply with ask: it's read aloud, and what they say back comes to you. "
+  + 'Talk as on a phone call: a few short spoken sentences, no code or lists. If they ask you something, answer it, doing any work it needs first, '
+  + "and say you're on it if that takes more than a moment. When the conversation is over, say goodbye with hang_up.";
+const HUNG_UP = "They hung up, so the call is over. Don't call again unless they ask; text anything else with notify.";
+
 const DOWN = "Agent Deck isn't running on this laptop, so nothing reached their phone. Ask in the normal way instead.";
 
 const agentOf = (name = '') => (/codex/i.test(name) ? 'Codex' : /gemini/i.test(name) ? 'Gemini' : 'Claude');
@@ -54,11 +60,10 @@ export function createServer({ port = PORT, key = localKey(), project = path.bas
       if (t.state !== 'open' || Date.now() >= until - 500) return t;
     }
   }
-  const outcome = (t, id) => (t.state === 'answered' ? reply(t.voice
-    ? `They answered by voice: ${t.answer}
+  const outcome = (t, id) => (t.hangup ? reply(HUNG_UP)
+    : t.state === 'answered' ? reply(t.voice ? `They said: ${t.answer}
 
-They're listening on the phone, so keep what you send them next short and easy to follow by ear.`
-    : `They answered: ${t.answer}`)
+${ON_CALL}` : `They answered: ${t.answer}`)
     : t.state === 'open' ? reply(`No answer yet. The question is still on their phone. To keep waiting, call wait_for_answer with id "${id}".`)
       : reply("That question can't be answered any more."));
 
@@ -84,9 +89,20 @@ They're listening on the phone, so keep what you send them next short and easy t
       return text(messages.length ? messages.map((m) => `${m.text}\n(in reply to: "${m.about}")`).join('\n\n') : 'Nothing new from the user.');
     });
 
-  tool('call', "Ring the user's phone like a phone call. Only when you need them right now: they asked you to call, you're blocked on something that can't wait, or something is going wrong. You hear whether they answered.",
-    { reason: z.string().min(1).max(200).describe('Shown on the call screen') },
-    async ({ reason }) => reply((await post('call', { reason }, 90_000)).said));
+  tool('call', "Ring the user's phone like a phone call, and talk with them. Only when you need them right now: they asked you to call, you're blocked on something that can't wait, or something is going wrong. "
+    + 'Give `say`, what you want to tell or ask them: when they answer, the phone says it aloud and listens, and what they say back is the result. Then carry on the conversation with ask, and end it with hang_up.',
+    { reason: z.string().min(1).max(200).describe('Shown on the call screen while it rings'),
+      say: z.string().min(1).max(2000).optional().describe('Your first words when they answer: a question or what they need to know, in a few spoken sentences') },
+    async ({ reason, say }) => {
+      const r = await post('call', { reason }, 90_000);
+      if (!say || (r.how !== 'talking' && r.how !== 'answered')) return reply(r.said);
+      const { id } = await post('ask', { body: say });
+      return outcome(await waitFor(id, 300), id);
+    });
+
+  tool('hang_up', 'End a voice call with the user: the phone says your last words, then hangs up. Use it when the conversation is over.',
+    { say: z.string().min(1).max(1000).describe('Your last words, like a short goodbye or what happens next') },
+    async ({ say }) => { await post('notify', { body: say, end: true }); return reply('Said, and the call is over.'); });
 
   return server;
 }

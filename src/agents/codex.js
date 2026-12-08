@@ -112,7 +112,7 @@ export function createCodex({ chat, emit }) {
       cwd: chat.cwd, shell: /\.cmd$/i.test(exe), onNotify, onRequest,
       onExit: (e) => { rpc = null; ready = null; requests.dropAll(); emit('closed', { error: e.message }); },
     });
-    await rpc.call('initialize', { clientInfo: { name: 'agent-deck', title: 'Agent Deck', version: '0.3.7' }, capabilities: null });
+    await rpc.call('initialize', { clientInfo: { name: 'agent-deck', title: 'Agent Deck', version: '0.3.8' }, capabilities: null });
     rpc.notify('initialized');
     const { approvalPolicy, sandbox } = modeOf(chat);
     const setup = { cwd: chat.cwd, approvalPolicy, sandbox, config: phoneBridgeOff() };

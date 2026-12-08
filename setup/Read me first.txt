@@ -67,8 +67,9 @@ test, open Laptops, choose a laptop, and scroll to Calls.
 TALKING
 In the Android app, tap the microphone at the top of a chat to talk with the
 agent instead of typing. Its reply is read aloud, then the phone listens for
-your answer. Answering a call starts the same conversation. Allow the
-microphone the first time. The test call reads back what you say.
+your answer. Answering a call starts the same conversation: Claude says why
+it called, listens, and answers you out loud until one of you hangs up.
+Allow the microphone the first time. The test call reads back what you say.
 
 WHATSAPP (optional)
 In the app, open Laptops, choose a laptop, and scroll to WhatsApp. Add an agent

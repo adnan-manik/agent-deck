@@ -155,6 +155,7 @@ Open Agent Deck to answer, or reply here.` });
     'calls.set': (p) => { saveConfig({ calls: { ...config().calls, on: !!p.on } }); broadcast('calls', callSettings()); return callSettings(); },
     'text.answer': (p, ws) => { texts.answer(p); audit('answered a question from the phone', ws.phone.name); },
     'text.reply': (p) => { texts.reply(p); },
+    'text.hangup': (p) => { texts.hangup(String(p.session)); },
     'texts.clear': () => { const left = texts.clear(); broadcast('texts', left); },
     'texting.set': async (p) => { const t = await connectClaude(!!p.on); broadcast('texting', t); return t; },
     'update.check': () => updates.check(), 'update.install': (_, ws) => updates.install(ws.phone.name), 'update.seen': () => updates.seen(),
@@ -209,12 +210,12 @@ Open Agent Deck to answer, or reply here.` });
       if (p.method === 'notify' || p.method === 'ask') return done(200, { id: texts.add({ ...p, ask: p.method === 'ask' }).id });
       if (p.method === 'wait') {
         const t = await texts.wait(String(p.id), Math.min(Math.max(Number(p.ms) || 0, 0), 110_000), (f) => res.on('close', f));
-        return done(200, { state: t.state, answer: t.answer || null, voice: !!t.voice });
+        return done(200, { state: t.state, answer: t.answer || null, voice: !!t.voice, hangup: !!t.hangup });
       }
       if (p.method === 'inbox') return done(200, { messages: texts.inbox(String(p.session), { peek: !!p.peek }) });
       if (p.method === 'call') {
-        const said = await calls.call({ chat: { id: `session:${p.session}`, title: String(p.project || '') }, agent: String(p.agent || 'Claude'), reason: p.reason, outside: true, session: String(p.session || '') });
-        return done(200, { said });
+        const r = await calls.call({ chat: { id: `session:${p.session}`, title: String(p.project || '') }, agent: String(p.agent || 'Claude'), reason: p.reason, outside: true, session: String(p.session || ''), detail: true });
+        return done(200, r);
       }
       done(404, { error: 'Unknown request' });
     } catch (e) { done(400, { error: e.message }); }

@@ -8,6 +8,7 @@
   <uses-permission android:name="android.permission.USE_BIOMETRIC" />
   <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-permission android:name="android.permission.VIBRATE" />
   <!-- Android 11 and later only let an app reach the phone's speech services when it says it uses them. -->
   <queries>
     <intent><action android:name="android.speech.RecognitionService" /></intent>

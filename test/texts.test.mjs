@@ -28,7 +28,7 @@ const textEvent = (test) => phone.until((m) => m.ev === 'text' && test(m.data));
 
 test('the tools are there, with instructions on when to use them', async () => {
   const { client } = await session();
-  assert.deepEqual((await client.listTools()).tools.map((t) => t.name).sort(), ['ask', 'call', 'inbox', 'notify', 'wait_for_answer']);
+  assert.deepEqual((await client.listTools()).tools.map((t) => t.name).sort(), ['ask', 'call', 'hang_up', 'inbox', 'notify', 'wait_for_answer']);
   assert.match(client.getInstructions(), /phone through Agent Deck/);
   await client.close();
 });
@@ -87,7 +87,28 @@ test('an answer said out loud tells the session to keep it short', async () => {
   const t = await phone.until((m) => m.ev === 'text' && m.data.body === 'Release it today?' && m.data.state === 'open');
   assert.ok(t.data.session, 'the phone knows which session asked, to talk with it');
   await phone.call('text.answer', { id: t.data.id, text: 'Wait', voice: true });
-  assert.match(await asked, /^They answered by voice: Wait/);
+  assert.match(await asked, /^They said: Wait\s+You're on a voice call/);
+  await client.close();
+});
+
+test('a call is a conversation: it says its first words when answered, hears the reply, and hanging up ends it', async () => {
+  const { client, use } = await session();
+  const called = use('call', { reason: 'A question about the laptops', say: 'Are your other laptops on?' });
+  const ring = await phone.until((m) => m.ev === 'call' && m.data.reason === 'A question about the laptops');
+  assert.ok(ring.data.session, 'answering opens a conversation with this session');
+  await phone.call('call.answer', { id: ring.data.id, answer: true, voice: true });
+  const first = await textEvent((t) => t.body === 'Are your other laptops on?' && t.state === 'open');
+  await phone.call('text.answer', { id: first.data.id, text: 'Not sure. What are they doing?', voice: true });
+  assert.match(await called, /^They said: Not sure\. What are they doing\?\s+You're on a voice call/);
+
+  const next = use('ask', { question: 'They seem to be off. Anything else?' });
+  const second = await textEvent((t) => t.body.startsWith('They seem to be off') && t.state === 'open');
+  await phone.call('text.hangup', { session: second.data.session });
+  assert.match(await next, /^They hung up/);
+
+  assert.match(await use('hang_up', { say: 'Bye for now.' }), /call is over/);
+  const bye = await textEvent((t) => t.body === 'Bye for now.');
+  assert.equal(bye.data.end, true, 'the phone hangs up after saying it');
   await client.close();
 });
 

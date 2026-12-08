@@ -24,7 +24,7 @@ export function createTexts({ changed, sent }) {
     if (!body) throw new Error('The message is empty.');
     const options = p.ask ? (Array.isArray(p.options) ? p.options : []).map((o) => clip(String(o).trim(), 80)).filter(Boolean).slice(0, 6) : [];
     const t = { id: `text_${newId()}`, ...from(p), title: clip(String(p.title || '').trim(), 80), body: clip(body, 4000), ask: !!p.ask, options,
-      state: p.ask ? 'open' : 'sent', answer: null, replies: [], at: Date.now() };
+      state: p.ask ? 'open' : 'sent', answer: null, replies: [], at: Date.now(), ...(p.end ? { end: true } : {}) }; // end: the last words of a call
     items.push(t);
     update(t);
     sent(t);
@@ -50,16 +50,21 @@ export function createTexts({ changed, sent }) {
     });
   }
 
-  function answer({ id, text, voice = false }) {
+  function answer({ id, text, voice = false, hangup = false }) {
     const t = find(id);
     if (!t || !t.ask) throw new Error('That message is gone.');
     if (t.state !== 'open') throw new Error(t.state === 'answered' ? 'You already answered this.' : "The session that asked has ended, so there's no one to answer.");
-    const said = clip(String(text || '').trim(), 4000);
+    const said = hangup ? '(hung up)' : clip(String(text || '').trim(), 4000);
     if (!said) throw new Error('Write an answer first.');
-    Object.assign(t, { state: 'answered', answer: said, answeredAt: Date.now(), voice: !!voice });
+    Object.assign(t, { state: 'answered', answer: said, answeredAt: Date.now(), voice: !!voice, hangup: !!hangup });
     update(t);
     settle(t);
     return t;
+  }
+
+  // Hanging up a call ends whatever that session is still asking, so it isn't left waiting for an answer that won't come.
+  function hangup(session) {
+    for (const t of items.filter((x) => x.session === session && x.ask && x.state === 'open')) answer({ id: t.id, hangup: true, voice: true });
   }
 
   // A reply to a message that wasn't a question: it waits in that session's inbox.
@@ -99,7 +104,7 @@ export function createTexts({ changed, sent }) {
   sweep();
 
   return {
-    add, wait, answer, reply, inbox, find,
+    add, wait, answer, reply, hangup, inbox, find,
     list: () => items.slice(-50),
     clear() { items = items.filter((t) => t.state === 'open'); save(); return items; },
   };

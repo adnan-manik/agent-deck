@@ -18,6 +18,7 @@ export function Talk({ l, kind, id, from, Request }) {
   const chat = kind === 'chat' ? l?.findChat(id) : null;
   const cid = chat?.id || id;
   const agent = chat ? AGENTS[chat.agent] : l?.texts.find((t) => t.session === id)?.agent || 'Claude';
+  const back = kind === 'chat' ? `#/chat/${l?.id}/${cid}` : '#/';
   const add = (who, text) => setLog((x) => [...x.slice(-5), { who, text, key: `${Date.now()} ${Math.random()}` }]);
 
   // ---------- speaking and hearing ----------
@@ -36,6 +37,7 @@ export function Talk({ l, kind, id, from, Request }) {
     r.ear = ear;
     const { text, how } = await ear.done;
     r.ear = null;
+    r.how = how;
     if (!r.on) return null;
     if (how === 'done' && text) { add('me', text); setLine(text); return text; }
     setPhase('idle');
@@ -50,7 +52,7 @@ export function Talk({ l, kind, id, from, Request }) {
     r.stillOpen = stillOpen;
     const text = await hear();
     r.stillOpen = null;
-    if (!text && r.on && !stillOpen()) { waitForAgent(); return null; }
+    if (!text && r.on && (!stillOpen() || (kind === 'session' && r.how === 'nothing'))) { if (!stillOpen()) waitForAgent(); else setNote(''); return null; }
     return text;
   }
 
@@ -118,12 +120,25 @@ export function Talk({ l, kind, id, from, Request }) {
     r.lastText = t.id;
     add('agent', t.title ? `${t.title}\n\n${t.body}` : t.body);
     await say(spoken(t.title ? `${t.title}. ${t.body}` : t.body));
-    if (!t.ask || t.state !== 'open') return waitForAgent();
+    if (!r.on) return;
+    if (t.end) { hangUp(false); return; } // its goodbye
+    const open = () => l.texts.find((x) => x.id === t.id)?.state === 'open';
+    if (!t.ask || !open()) {
+      // A message, not a question: whatever they say back reaches the session, which reads it when it next checks.
+      const text = await hearAnswer(() => true);
+      if (text) await l.call('text.reply', { id: t.id, text }).catch((e) => setNote(e.message));
+      return waitForAgent();
+    }
     if (t.options.length) await say(t.options.map((o, i) => `Option ${i + 1}: ${o}.`).join(' '));
-    const text = await hearAnswer(() => l.texts.find((x) => x.id === t.id)?.state === 'open');
-    if (!text) return;
-    await l.call('text.answer', { id: t.id, text: choiceFrom(text, t.options), voice: true }).catch((e) => setNote(e.message));
-    waitForAgent();
+    for (let tries = 0; tries < 3; tries++) {
+      const text = await hearAnswer(open);
+      if (text) {
+        await l.call('text.answer', { id: t.id, text: choiceFrom(text, t.options), voice: true }).catch((e) => setNote(e.message));
+        return waitForAgent();
+      }
+      if (!r.on || !open() || r.how !== 'nothing') return;
+      if (tries < 2) await say("Sorry, I didn't catch that.");
+    }
   }
   async function replyToSession() {
     const text = await hear();
@@ -131,6 +146,12 @@ export function Talk({ l, kind, id, from, Request }) {
     await l.call('text.reply', { id: r.lastText, text }).catch((e) => setNote(e.message));
     await say('Sent. It reads it the next time it checks.');
     waitForAgent();
+  }
+
+  // Hanging up ends what a session is still asking, so it knows the call is over. Its own goodbye needs no telling.
+  function hangUp(tell) {
+    if (tell && kind === 'session') l.call('text.hangup', { session: id }).catch(() => {});
+    location.hash = back;
   }
 
   // ---------- the test call ----------
@@ -187,7 +208,6 @@ export function Talk({ l, kind, id, from, Request }) {
       <div class="answer"><a class="btn wide" href=${kind === 'chat' ? `#/chat/${l.id}/${cid}` : '#/'}>Back</a></div></main>`;
   }
   const where = kind === 'chat' ? `${agent} in ${projectName(chat?.cwd || '')}` : kind === 'session' ? `${agent} in ${l.texts.find((t) => t.session === id)?.project || 'a session'}` : 'Test call';
-  const back = kind === 'chat' ? `#/chat/${l.id}/${cid}` : '#/';
   const request = kind === 'chat' && chat?.asks?.[0];
   const primary = phase === 'speaking' ? ['Skip', () => stopSpeaking()]
     : phase === 'listening' ? ['Done', () => r.ear?.finish()]
@@ -204,7 +224,7 @@ export function Talk({ l, kind, id, from, Request }) {
     ${log.length > 0 && html`<div class="log">${log.map((m) => html`<div key=${m.key} class=${m.who === 'me' ? 'mine reply' : 'reply'}>${markdown(m.text)}</div>`)}</div>`}
     ${request && Request && html`<${Request} l=${l} chat=${chat} item=${request} />`}
     <div class="answer">
-      <button type="button" class="decline" onClick=${() => { location.hash = back; }}><span><${Icon} name="close" size="30" /></span>Hang up</button>
+      <button type="button" class="decline" onClick=${() => hangUp(true)}><span><${Icon} name="close" size="30" /></span>Hang up</button>
       <button type="button" class="accept" disabled=${phase === 'starting' || phase === 'sending'} onClick=${primary[1]}><span><${Icon} name=${phase === 'speaking' ? 'skip' : 'mic'} size="30" /></span>${primary[0]}</button>
     </div></main>`;
 }
