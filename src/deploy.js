@@ -78,14 +78,23 @@ export function relayAccount() {
 }
 
 // After an update, the laptop that looks after the relay brings it, and the phone app it hands out, up to this version.
-export async function updateRelayQuietly() {
+// Only while the relay still takes this laptop's key: if another laptop has set up a new relay since, sending ours would
+// cut off every laptop that joined the new one. `link()` is this laptop's connection to the relay: connected, refused or other.
+export async function updateRelayQuietly(link = () => 'connected', waitMs = 120_000) {
   const relay = config().relay;
   if (!ownsRelay(relay)) return { state: 'other' };
+  for (const end = Date.now() + waitMs; link() !== 'connected' && !/refused/.test(link() || '') && Date.now() < end;) await new Promise((r) => setTimeout(r, 1000));
+  if (/refused/.test(link() || '')) {
+    saveConfig({ relay: { ...relay, owner: false, version: null } }); // another laptop looks after the relay now
+    return { state: 'other' };
+  }
+  if (link() !== 'connected') return { state: 'failed', error: "Couldn't connect to the relay, so it wasn't updated." };
   const live = await relayVersion(relay.url);
   if (live === null) return { state: 'failed', error: "Couldn't reach the relay to check its version." };
   if (!newer(VERSION, live)) return { state: 'current', version: live };
   const account = relay.account || relayAccount();
   if (account && account !== relay.account) saveConfig({ relay: { ...config().relay, account } });
+  if (config().relay?.key !== relay.key) return { state: 'other' }; // forgotten or joined elsewhere meanwhile
   const url = await deploy(relay.key, { quiet: true, account });
   if (url !== relay.url) return { state: 'failed', error: `Cloudflare is signed in to a different account here (${url}). On ${config().name}, run "agent-deck setup" and sign in with the account that has ${relay.url}.` };
   saveConfig({ relay: { ...config().relay, owner: true } });

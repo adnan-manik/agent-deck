@@ -74,7 +74,10 @@ class RelayedPhone extends EventEmitter {
 
 export function connectRelay(accept, report) {
   let tries = 0;
+  const first = config().relay?.key;
   (function connect() {
+    // Forgotten, or set up again, while running: stop. The service connects again when it restarts.
+    if (config().relay?.key !== first) return report(null);
     const { url, key, room } = config().relay;
     const phones = new Map();
     const link = new WebSocket(`${url.replace(/^http/, 'ws')}/ws/laptop/${room}`, { headers: { Authorization: `Bearer ${key}` }, handshakeTimeout: 15_000, maxPayload: 1024 * 1024 });

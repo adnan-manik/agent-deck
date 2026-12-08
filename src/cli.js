@@ -80,7 +80,7 @@ async function relayReady() {
   for (let i = 0; i < 180; i++) {
     const { relay } = readJson('service.json', {});
     if (relay === 'connected') return say('This laptop is connected to the relay.');
-    if (/refused/.test(relay || '')) throw new Error(`${relay} To enter it again, run "agent-deck relay forget", then "agent-deck setup".`);
+    if (/refused/.test(relay || '')) throw new Error(`${relay} Another laptop may have set up a new relay. On a laptop that uses it, run "agent-deck relay" for its join code. Then run "agent-deck relay forget" and "agent-deck setup" here, and answer y.`);
     if (i === 5) say("Waiting for the relay. A new one can take a few minutes to come online...");
     await new Promise((r) => setTimeout(r, 1000));
   }

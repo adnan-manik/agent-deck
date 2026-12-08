@@ -15,7 +15,7 @@ const API = process.env.AGENT_DECK_GITHUB || 'https://api.github.com';
 const EVERY = 6 * 3600_000;
 const DIR = path.join(HOME, 'updates');
 
-export function createUpdates({ changed, shutdown }) {
+export function createUpdates({ changed, shutdown, relayLink = () => 'connected' }) {
   let latest = null, checkedAt = 0, checking = null, problem = null;
   let job = { state: 'idle' }; // idle, downloading, installing, failed
   let relay = { state: ownsRelay() ? 'checking' : 'other' };
@@ -90,7 +90,7 @@ export function createUpdates({ changed, shutdown }) {
   if (ownsRelay()) {
     setTimeout(async () => {
       relay = { state: 'checking' };
-      try { relay = await updateRelayQuietly(); } catch (e) { relay = { state: 'failed', error: e.message }; }
+      try { relay = await updateRelayQuietly(relayLink); } catch (e) { relay = { state: 'failed', error: e.message }; }
       tell();
     }, Number(process.env.AGENT_DECK_RELAY_DELAY ?? 5_000)).unref();
   }

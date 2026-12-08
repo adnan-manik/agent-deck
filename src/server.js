@@ -106,7 +106,8 @@ Open Agent Deck to answer, or reply here.` });
   });
   const whatsapp = createWhatsApp({ chats, texts, changed: (s) => broadcast('whatsapp', s) });
   const terms = createTerminals({ broadcast });
-  const updates = createUpdates({ changed: (u) => broadcast('update', u), shutdown: () => stop() });
+  let relayNow = null; // this laptop's connection to the relay, as connectRelay reports it
+  const updates = createUpdates({ changed: (u) => broadcast('update', u), shutdown: () => stop(), relayLink: () => relayNow });
   watchSystem((s) => broadcast('status', s));
 
   const device = () => ({ id: config().id, name: config().name, version: VERSION, features: FEATURES });
@@ -242,7 +243,7 @@ Open Agent Deck to answer, or reply here.` });
     server.once('error', (e) => reject(e.code === 'EADDRINUSE' ? new Error(`Agent Deck is already running (port ${PORT} is in use).`) : e));
     server.listen(PORT, '127.0.0.1', () => {
       localKey(); // so the texting tools find it before anything is sent
-      const note = (relay) => writeJson('service.json', { pid: process.pid, relay });
+      const note = (relay) => { relayNow = relay ?? null; writeJson('service.json', { pid: process.pid, relay }); };
       note();
       if (config().relay) connectRelay(accept, note);
       // The real install gives Claude Code the texting tools once, unless they were turned off. Tests use a home of their own and never do.
