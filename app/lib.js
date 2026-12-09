@@ -267,6 +267,11 @@ window.shownChanged = () => {
     if (l.state === 'ready') l.call('visible', { on: shown() }).catch(() => {});
     else if (shown() && l.state === 'offline') { l.tries = 0; l.connect(); }
   }
+  if (shown()) {
+    checkApp();
+    // Just opened, with a newer app on the relay: load it now, unless a call is on.
+    if (newApp && !/^#\/(talk|call)/.test(location.hash) && ![...laptops.values()].some((l) => l.ringing.length)) location.reload();
+  }
   changed(); // a setting changed while the app was away
 };
 if (!APP) document.addEventListener('visibilitychange', window.shownChanged); // the Android app calls it by itself
@@ -393,8 +398,17 @@ window.callAnswered = (id, yes) => {
 };
 
 // The Android app is updated only when its own part changed: apk.json says which build the relay hands out.
-let apkWanted = 0;
-fetch('/apk.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : {})).then((a) => { apkWanted = Number(a.code) || 0; changed(); }, () => {});
+// In the Android app this page runs for days in the background, so it looks again each time it comes on screen.
+let apkWanted = 0, apkAt = 0;
+function checkApk() {
+  if (Date.now() - apkAt < 60_000) return;
+  apkAt = Date.now();
+  fetch('/apk.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : {})).then((a) => {
+    const code = Number(a.code) || 0;
+    if (code !== apkWanted) { apkWanted = code; changed(); }
+  }, () => { apkAt = 0; });
+}
+checkApk();
 const apkHere = () => (APP?.version ? Number(APP.version()) : 3000);
 export const appOutdated = () => !!APP && (!APP.bioState || apkHere() < apkWanted);
 
@@ -404,6 +418,7 @@ const loadedApp = appVersion();
 export let newApp = false;
 let checkingApp = null;
 export function checkApp() {
+  checkApk();
   if (checkingApp || newApp) return;
   checkingApp = Promise.all([loadedApp, appVersion()]).then(([was, now]) => {
     if (was && now && was !== now) { newApp = true; changed(); }

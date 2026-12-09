@@ -104,16 +104,17 @@ A chat can call at most once every 3 minutes, and no more than 6 calls ring in a
 
 ## Talking
 
-The Android app can talk with an agent (`app/talk.js`). It uses the phone's own speech: text-to-speech reads the reply, and Android's speech recognition writes down your answer (`android/java/app/agentdeck/Voice.java`). Nothing is recorded or sent anywhere else. It takes turns:
+The Android app can talk with an agent, like a phone call (`app/talk.js`, `app/call.js`). It uses the phone's own speech: text-to-speech reads the agent's words, and Android's speech recognition writes down yours (`android/java/app/agentdeck/Voice.java`). Nothing is recorded or sent anywhere else.
 
-1. The agent's reply is read aloud, without code, tables or links ("There is code in the chat").
-2. The phone listens. It stops when you pause, or when you tap **Done**.
-3. Your words are sent with a short note that only the agent sees: you're listening, so answer in a few spoken sentences (`src/voice.js`). The chat shows your words without it.
-4. While the agent works the phone waits, and the screen stays on.
+- The sound comes from the earpiece, like a call, and the screen goes off at your ear. **Speaker** switches to the loudspeaker; a headset is used when one is connected.
+- It listens the whole time, even while it speaks. Talk over it and it stops to hear you. Say something while the agent works and it gets it at once (Claude and Codex take it mid-task; Gemini hears it when it's done).
+- It never takes its own voice for yours: what it hears that matches what it just said is dropped, and an approval or a read-out choice only counts when you say it after the question, not over it.
+- The agent's reply is read aloud once it's done, without code, tables or links ("There is code in the chat"). Your words are sent with a short note that only the agent sees: you're listening, so answer in a few spoken sentences (`src/voice.js`).
+- **Mute** turns the microphone off; **Chat** goes back to typing.
 
-Approvals are read out and need a clear "yes" or "no"; anything else is left on the screen. A question with choices takes the choice's number or words. Open it from the microphone at the top of a chat, from **Talk with Claude** on a question from a Claude session, or by answering a call. The microphone in the message box only writes down what you say.
+Approvals need a clear "yes" or "no"; anything else is left on the screen. A question with choices takes the choice's number or words. Open a call from the microphone at the top of a chat, from **Talk with Claude** on a question from a Claude session, or by answering a call. The microphone in the message box only writes down what you say.
 
-Talking needs the Android app from 0.3.6 on. A browser or iPhone gets everything else, but not talking.
+Calls on the earpiece, and listening while it speaks, need the Android app from 0.3.10 on; older apps take turns. Talking at all needs the Android app from 0.3.6 on. A browser or iPhone gets everything else, but not talking.
 
 ## Updates
 

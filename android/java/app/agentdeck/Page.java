@@ -153,6 +153,15 @@ final class Page {
         @JavascriptInterface public void hear(String id) { main.post(() -> Voice.listen(c, id)); }
         @JavascriptInterface public void stopHearing(boolean keep) { main.post(() -> Voice.stopListening(keep)); }
         @JavascriptInterface public void awake(boolean on) { main.post(() -> Voice.awake(on)); }
+        // A call: its sound on the earpiece (or speaker), and an ear that stays open while the agent talks.
+        @JavascriptInterface public void callAudio(boolean on) { main.post(() -> Voice.call(c, on)); }
+        @JavascriptInterface public String speaker(boolean on) {
+            java.util.concurrent.FutureTask<String> t = new java.util.concurrent.FutureTask<>(() -> Voice.speaker(c, on));
+            main.post(t);
+            try { return t.get(2, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception e) { return ""; }
+        }
+        @JavascriptInterface public void openEar(String id) { main.post(() -> Voice.open(c, id)); }
+        @JavascriptInterface public void closeEar() { main.post(Voice::close); }
 
         @JavascriptInterface public void ring(String call, String title, String text, String path) { main.post(() -> Ring.start(c, call, title, text, path)); }
         @JavascriptInterface public void stopRing(String call) { main.post(() -> Ring.stop(c, call)); }

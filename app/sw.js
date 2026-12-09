@@ -1,12 +1,13 @@
 // Keeps a copy of the app so it opens even when the laptop it came from is off, and shows notifications.
 const CACHE = 'agent-deck-1';
-const APP = ['/', '/app.js', '/ui.js', '/lib.js', '/secure.js', '/md.js', '/voice.js', '/talk.js', '/relaylist.js', '/ui.css', '/manifest.webmanifest', '/icon-192.png',
+const APP = ['/', '/app.js', '/ui.js', '/lib.js', '/secure.js', '/md.js', '/voice.js', '/call.js', '/talk.js', '/relaylist.js', '/ui.css', '/manifest.webmanifest', '/icon-192.png',
   ...['preact.mjs', 'hooks.mjs', 'htm.mjs', 'xterm.mjs', 'xterm.css', 'fit.mjs', 'text.woff2', 'mono.woff2'].map((f) => `/vendor/${f}`)];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(APP))); });
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.endsWith('.apk')) return;
+  // The app and its build numbers always come from the network: a stale number would hide an update.
+  if (e.request.method !== 'GET' || url.origin !== location.origin || /\.apk$|^\/(apk|version)\.json$/.test(url.pathname)) return;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const fresh = fetch(e.request).then((r) => { if (r.ok) cache.put(e.request, r.clone()); return r; });

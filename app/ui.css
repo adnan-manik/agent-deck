@@ -284,36 +284,9 @@ nav [aria-current] { color: var(--accent); }
 .version a { color: var(--accent); }
 
 /* A call from an agent */
-.calling { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-rows: 1fr auto; padding: calc(56px + env(safe-area-inset-top)) 24px calc(48px + env(safe-area-inset-bottom)); background: var(--page); text-align: center; }
-.calling .who { display: grid; align-content: start; justify-items: center; gap: 10px; }
-.calling h1 { font-size: 2rem; }
-.calling p { font-size: 1.125rem; max-width: 30ch; text-wrap: balance; }
-.ring-icon { display: grid; place-items: center; width: 96px; height: 96px; margin-bottom: 12px; border-radius: 50%; background: var(--track); color: var(--accent); animation: ring 1.2s ease-in-out infinite; }
-@keyframes ring { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 50% { box-shadow: 0 0 0 18px transparent; } }
-.calling .answer { display: flex; justify-content: space-around; }
-.answer button { display: grid; justify-items: center; gap: 8px; padding: 0; border: 0; background: none; color: var(--ink); font-weight: 600; cursor: pointer; }
-.answer button > span { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; color: #fff; }
-.answer .decline > span { background: var(--bad-fill); }
-.answer .accept > span { background: var(--accent); }
-@media (prefers-reduced-motion: reduce) { .ring-icon { animation: none; } }
 
 /* Talking with an agent */
-.talking { position: fixed; inset: 0; z-index: 40; display: grid; grid-template-rows: auto 1fr auto auto auto; gap: 14px; padding: calc(16px + env(safe-area-inset-top)) 20px calc(36px + env(safe-area-inset-bottom)); background: var(--page); overflow-y: auto; }
-.talking .who { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 12px; }
-.talking .who small { grid-column: 1; }
-.talking .switch { grid-row: 1 / span 2; grid-column: 2; color: var(--soft); min-height: 44px; display: grid; place-items: center; }
-.talking .now { display: grid; align-content: center; justify-items: center; gap: 12px; text-align: center; min-height: 220px; }
-.talking .phase { font-size: 1.375rem; font-weight: 600; }
-.talking .line { max-width: 34ch; color: var(--soft); text-wrap: pretty; max-height: 9.5em; overflow: hidden; }
-.orb { display: grid; place-items: center; width: 112px; height: 112px; border-radius: 50%; background: var(--track); color: var(--accent); }
-.orb.speaking, .orb.listening { animation: ring 1.4s ease-in-out infinite; }
-.orb.listening { background: var(--accent); color: var(--accent-ink); }
-.orb.waiting, .orb.sending { opacity: .6; }
-.talking .log { display: grid; gap: 8px; max-height: 30vh; overflow-y: auto; font-size: .9375rem; }
-.talking .answer { display: flex; justify-content: space-around; }
-.answer button:disabled { opacity: .5; cursor: default; }
 .go.quiet.hearing { background: var(--accent); color: var(--accent-ink); }
-@media (prefers-reduced-motion: reduce) { .orb.speaking, .orb.listening { animation: none; } }
 
 /* Terminal */
 .term { grid-template-rows: auto auto minmax(0, 1fr) auto; background: #0b100e; }
@@ -326,3 +299,55 @@ nav [aria-current] { color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .busy { animation: none; } }
 .ring-setup { display: grid; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line, rgba(127,127,127,.25)); }
 .ring-setup h3 { font-size: 1rem; font-weight: 700; }
+
+/* ---------- Calls: like the phone's own call screens, dark in both themes ---------- */
+.calling, .incall {
+  --call-bg: #0c1511; --call-ink: #f1f6f3; --call-soft: #a3b3ab; --call-key: rgb(255 255 255 / .12); --call-key-on: #f1f6f3;
+  --call-green: #1fa971; --call-red: #e5484d;
+  position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; gap: 16px;
+  padding: calc(40px + env(safe-area-inset-top)) 24px calc(28px + env(safe-area-inset-bottom));
+  color: var(--call-ink); background: radial-gradient(120% 70% at 50% 0%, #1c3a2e 0%, var(--call-bg) 62%); text-align: center; overflow: hidden;
+}
+.calling h1, .incall h1 { font-size: 1.875rem; font-weight: 600; letter-spacing: -.01em; }
+.caller { display: grid; justify-items: center; gap: 6px; }
+.caller .where, .caller .why { color: var(--call-soft); max-width: 32ch; text-wrap: balance; }
+.caller .why { color: var(--call-ink); font-size: 1.0625rem; margin-top: 4px; }
+.avatar { display: grid; place-items: center; width: 88px; height: 88px; margin-bottom: 10px; border-radius: 50%; background: var(--call-green); color: #fff; font-size: 2.25rem; font-weight: 600; }
+.calling .avatar, .incall[data-live=speaking] .avatar { animation: callring 1.6s ease-out infinite; }
+@keyframes callring { 0% { box-shadow: 0 0 0 0 rgb(31 169 113 / .55), 0 0 0 0 rgb(31 169 113 / .3); } 100% { box-shadow: 0 0 0 22px transparent, 0 0 0 44px transparent; } }
+.caller .status { display: inline-flex; align-items: center; gap: 8px; color: var(--call-soft); font-variant-numeric: tabular-nums; }
+.caller .status .time::before { content: "·"; margin-right: 8px; }
+.caller .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--call-green); }
+.incall[data-live=hearing] .live-dot, .incall[data-live=speaking] .live-dot { animation: blink 1s ease-in-out infinite; }
+.incall[data-live=working] .live-dot { background: #e0b54b; animation: blink 1.4s ease-in-out infinite; }
+.incall[data-live=muted] .live-dot { background: var(--call-red); }
+@keyframes blink { 50% { opacity: .25; } }
+.incall .transcript { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; text-align: left; padding: 4px 2px; mask-image: linear-gradient(transparent, #000 28px); }
+.incall .transcript > :first-child { margin-top: auto; }
+.incall .said { width: fit-content; max-width: 88%; flex: none; padding: 10px 14px; border-radius: 18px; background: var(--call-key); line-height: 1.4; overflow-wrap: break-word; word-break: normal; }
+.incall .said.them { align-self: flex-start; border-bottom-left-radius: 6px; }
+.incall .said.me { align-self: flex-end; border-bottom-right-radius: 6px; background: var(--call-green); color: #fff; }
+.incall .said.live { opacity: .75; }
+.incall .said p { margin: 0 0 .5em; } .incall .said p:last-child { margin: 0; }
+.incall .said pre { max-height: 8em; overflow: auto; font-size: .8125rem; }
+.incall .hint { color: var(--call-soft); text-align: center; margin: auto 0 0; }
+.incall .note { color: #ffb4ae; }
+.incall .skip { align-self: center; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: var(--call-key); color: var(--call-ink); cursor: pointer; }
+.incall .skip .icon, .incall .ctl .icon { stroke: currentColor; }
+.request-on-call { text-align: left; color: var(--ink); max-height: 40vh; overflow-y: auto; border-radius: 16px; }
+.controls { display: flex; justify-content: space-around; gap: 12px; }
+.ctl { display: grid; justify-items: center; gap: 8px; min-width: 72px; padding: 0; border: 0; background: none; color: var(--call-ink); font-size: .875rem; text-decoration: none; cursor: pointer; }
+.ctl > span { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--call-key); transition: background .15s, color .15s; }
+.ctl.on > span { background: var(--call-key-on); color: var(--call-bg); }
+.end { display: flex; justify-content: center; }
+.hangup, .pick { display: grid; place-items: center; width: 72px; height: 72px; padding: 0; border: 0; border-radius: 50%; color: #fff; cursor: pointer; }
+.hangup { background: var(--call-red); }
+.hangup .icon { transform: rotate(135deg); }
+.calling .spacer, .incall .spacer { flex: 1; }
+.calling .picks { display: flex; justify-content: space-around; }
+.calling .picks button { display: grid; justify-items: center; gap: 10px; padding: 0; border: 0; background: none; color: var(--call-ink); font-weight: 600; cursor: pointer; }
+.pick.answer { background: var(--call-green); animation: nudge 1.4s ease-in-out infinite; }
+@keyframes nudge { 0%, 70%, 100% { transform: translateY(0); } 80% { transform: translateY(-6px); } 90% { transform: translateY(0); } }
+.hangup .icon, .pick .icon { fill: none; stroke: currentColor; }
+.calling :focus-visible, .incall :focus-visible { outline: 2px solid var(--call-ink); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .calling .avatar, .incall .avatar, .incall .live-dot, .pick.answer { animation: none !important; } }

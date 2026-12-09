@@ -697,11 +697,13 @@ function Texting({ l }) {
 }
 function CallScreen({ l, c }) {
   return html`<main class="calling" role="alertdialog" aria-labelledby="calling-who" aria-describedby="calling-why">
-    <div class="who"><span class="ring-icon"><${Icon} name="phone" size="40" /></span>
-      <h1 id="calling-who">${c.agent} is calling</h1><p id="calling-why">${c.reason}</p><small>${c.chat ? `${c.chat} · ` : ''}${l.name}</small></div>
-    <div class="answer">
-      <button type="button" class="decline" onClick=${() => answerCall(l, c, false)}><span><${Icon} name="close" size="30" /></span>Decline</button>
-      <button type="button" class="accept" onClick=${() => answerCall(l, c, true)}><span><${Icon} name="phone" size="30" /></span>Answer</button></div></main>`;
+    <header class="caller"><span class="avatar" aria-hidden="true">${c.agent[0]}</span>
+      <h1 id="calling-who">${c.agent}</h1><p class="where">${c.chat ? `${c.chat} · ` : ''}${l.name}</p>
+      <p class="why" id="calling-why">${c.reason}</p></header>
+    <div class="spacer"></div>
+    <div class="picks">
+      <button type="button" onClick=${() => answerCall(l, c, false)}><span class="hangup"><${Icon} name="phone" size="32" /></span>Decline</button>
+      <button type="button" onClick=${() => answerCall(l, c, true)}><span class="pick answer"><${Icon} name="phone" size="32" /></span>Answer</button></div></main>`;
 }
 function Fingerprint({ l }) {
   if (!bioReady() || !l.has('bio')) return null;

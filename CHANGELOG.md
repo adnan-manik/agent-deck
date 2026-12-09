@@ -1,5 +1,14 @@
 # Changes
 
+## 0.3.10
+
+- **A call with an agent is like a phone call.** The sound comes from the earpiece, and the screen goes off at your ear. Tap **Speaker** for the loudspeaker; a connected headset is used by itself.
+- **It listens the whole time,** even while it speaks: no more taking turns. Talk over it and it stops to hear you. Say something while the agent works and it gets it straight away.
+- It doesn't take its own voice for yours. A "yes" to an approval only counts when you say it after the question.
+- **A new call screen:** who you're talking with and for how long, what each of you said as a conversation, and Mute, Speaker, Chat and Hang up. The incoming call screen matches it.
+- **The "Update the Android app" card shows again.** The app's page runs for days in the background, so it never noticed a newer app. It now checks each time you open the app, and loads a newer version of itself when you do.
+- Install the Android app once more ("Update the Android app" on Home).
+
 ## 0.3.9
 
 - **Calls ring with the app closed.** Some phones, Xiaomi above all, freeze the app's page in the background, so a call only rang once you opened the app. The Android app now has a small connection of its own that only hears "a call is ringing", and rings from that: your ringtone, the call screen, Answer and Decline. It learns nothing else, not even who is calling; the details show once the app opens.
