@@ -1,5 +1,13 @@
 # Changes
 
+## 0.3.11
+
+- A question the agent hadn't finished asking (because you talked over what came before it) is asked again in full before your "yes" counts.
+- The end of its own sentence, heard just after it stopped, is no longer sent as if you said it.
+- A call no longer touches the phone's media volume, and its sound is put back even if the page crashes. Locking the phone in a pocket during a call ends it.
+- The Speaker button shows only where the app can switch it.
+- Install the Android app once more (0.3.11).
+
 ## 0.3.10
 
 - **A call with an agent is like a phone call.** The sound comes from the earpiece, and the screen goes off at your ear. Tap **Speaker** for the loudspeaker; a connected headset is used by itself.

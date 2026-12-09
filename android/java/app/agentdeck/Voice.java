@@ -167,7 +167,9 @@ final class Voice {
 
     /** The app left the screen: stop, so nothing listens or talks in the background. */
     static void pause() {
-        if (atEar) return; // the screen went off at your ear: the call goes on
+        // The screen went off at your ear: the call goes on. Still gone a moment later (the phone went into a pocket
+        // and was locked), it ends after all.
+        if (atEar) { main.postDelayed(() -> { if (MainActivity.shown == null) { atEar = false; pause(); } }, 2000); return; }
         String was = session;
         close();
         if (was != null) heard(was, null, "paused");
@@ -181,7 +183,6 @@ final class Voice {
     private static boolean calling, onSpeaker;
     private static int modeBefore = AudioManager.MODE_NORMAL;
     private static PowerManager.WakeLock near; // turns the screen off at your ear, so your cheek can't press anything
-    private static boolean musicMuted;
 
     /** Starts or ends call audio. Ending it always puts the phone's sound back as it was. */
     static void call(Context c, boolean on) {
@@ -193,10 +194,6 @@ final class Voice {
             calling = true;
             onSpeaker = false;
             try { am.setMode(AudioManager.MODE_IN_COMMUNICATION); } catch (RuntimeException e) { /* some phones refuse; it still plays */ }
-            // The recognizer's start sound plays as media; on a call it would beep every few seconds.
-            if (!am.isStreamMute(AudioManager.STREAM_MUSIC)) {
-                try { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0); musicMuted = true; } catch (RuntimeException e) { /* not allowed */ }
-            }
             MainActivity a = MainActivity.shown;
             if (a != null) a.setVolumeControlStream(AudioManager.STREAM_VOICE_CALL);
             route(app);
@@ -207,7 +204,6 @@ final class Voice {
             if (Build.VERSION.SDK_INT >= 31) { try { am.clearCommunicationDevice(); } catch (RuntimeException e) { /* none set */ } }
             else am.setSpeakerphoneOn(false);
             try { am.setMode(modeBefore == AudioManager.MODE_IN_COMMUNICATION ? AudioManager.MODE_NORMAL : modeBefore); } catch (RuntimeException e) { /* as it is */ }
-            if (musicMuted) { try { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0); } catch (RuntimeException e) { /* not allowed */ } musicMuted = false; }
             MainActivity a = MainActivity.shown;
             if (a != null) a.setVolumeControlStream(AudioManager.USE_DEFAULT_STREAM_TYPE);
             ear(false);

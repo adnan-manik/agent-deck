@@ -61,7 +61,7 @@ export function Talk({ l, kind, id, from, Request }) {
     ${s.speaking && html`<button type="button" class="skip" onClick=${() => c.skip()}><${Icon} name="skip" size="16" />Skip</button>`}
     <div class="controls">
       <button type="button" class=${s.muted ? 'ctl on' : 'ctl'} aria-pressed=${s.muted} onClick=${() => c.mute(!s.muted)}><span><${Icon} name=${s.muted ? 'muted' : 'mic'} size="26" /></span>${s.muted ? 'Unmute' : 'Mute'}</button>
-      <button type="button" class=${onSpeaker ? 'ctl on' : 'ctl'} aria-pressed=${onSpeaker} onClick=${() => c.speaker()}><span><${Icon} name="speaker" size="26" /></span>Speaker</button>
+      ${voice.fullDuplex() && html`<button type="button" class=${onSpeaker ? 'ctl on' : 'ctl'} aria-pressed=${onSpeaker} onClick=${() => c.speaker()}><span><${Icon} name="speaker" size="26" /></span>Speaker</button>`}
       <a class="ctl" href=${back}><span><${Icon} name="keyboard" size="26" /></span>${kind === 'chat' ? 'Chat' : 'Text'}</a>
     </div>
     <div class="end"><button type="button" class="hangup" aria-label="Hang up" onClick=${() => c.hangUp(true)}><${Icon} name="phone" size="32" /></button></div>

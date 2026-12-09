@@ -10,7 +10,7 @@ const options = (list) => list.map((o, i) => `Option ${i + 1}: ${o}.`).join(' ')
 export function createCall({ l, kind, id, from, v, agent = 'Claude', onChange = () => {}, leave = () => {} }) {
   const s = { line: '', heard: '', note: '', log: [], muted: false, route: '', speaking: false, working: false, waitingForYou: false, ended: false, startedAt: Date.now() };
   const done = new Set(); // what was already read out, or was there before the call
-  let cid = id, ear = null, pending = null, lastText = null, held = [], heardFrom = 0, heardOver = false, paused = false, started = false;
+  let cid = id, ear = null, pending = null, lastText = null, held = [], heardFrom = 0, heardOver = false, barged = false, paused = false, started = false;
   let queue = Promise.resolve(), gen = 0, n = 0;
   const show = () => { s.waitingForYou = !!pending; onChange({ ...s }); };
   const add = (who, text) => { s.log = [...s.log.slice(-7), { who, text, key: `${Date.now()}-${++n}` }]; show(); };
@@ -42,20 +42,22 @@ export function createCall({ l, kind, id, from, v, agent = 'Claude', onChange = 
       if (!heardFrom) { heardFrom = Date.now(); heardOver = v.voiceNow.speaking || Date.now() - v.voiceNow.endedAt < AFTER; }
       const recent = v.recentlySaid();
       // You, talking over it: it stops. On the speaker its own voice comes back too loud to tell apart, so not there.
-      if (v.voiceNow.speaking && s.route !== 'speaker' && v.talksOver(text, recent)) hush();
+      if (v.voiceNow.speaking && s.route !== 'speaker' && v.talksOver(text, recent)) { barged = true; hush(); }
       if (!v.isEcho(text, recent)) { s.heard = text; show(); }
       return;
     }
     if (how === 'done') {
       const at = heardFrom || Date.now();
       const over = heardFrom ? heardOver : v.voiceNow.speaking || Date.now() - v.voiceNow.endedAt < AFTER;
+      const cut = barged;
       heardFrom = 0;
+      barged = false;
       s.heard = '';
       show();
-      said(String(text || '').trim(), at, over);
+      said(String(text || '').trim(), at, over, cut);
       return;
     }
-    if (how === 'nothing') { heardFrom = 0; if (s.heard) { s.heard = ''; show(); } return; }
+    if (how === 'nothing') { heardFrom = 0; barged = false; if (s.heard) { s.heard = ''; show(); } return; }
     if (how === 'paused') { ear = null; paused = true; show(); return; } // the app left the screen; resume() when it's back
     if (how === 'denied' || how === 'error') {
       ear = null;
@@ -65,20 +67,25 @@ export function createCall({ l, kind, id, from, v, agent = 'Claude', onChange = 
     }
   }
 
-  async function said(text, at, over) {
+  async function said(text, at, over, barged = false) {
     if (!text || s.muted || v.filler(text)) return;
     if (over && v.isEcho(text, v.recentlySaid(10_000))) return; // its own voice, heard back
     if (pending && !pending.open()) pending = null; // answered on the screen meanwhile
     const p = pending;
-    if (p) {
-      // A yes, or a read-out option, only counts once the question was asked, never over its own words.
-      const clean = !over && at > p.askedAt + AFTER;
-      if ((p.kind === 'permission' || p.options.length) && !clean) return;
+    const strict = p && (p.kind === 'permission' || p.options.length > 0);
+    if (strict && p.askedAt === Infinity) {
+      // Its question wasn't heard yet. Said over it, it may be its own voice: nothing. But you talked over it (it
+      // stopped), or spoke before it got there: that goes on as usual, and the question is asked again after.
+      if (over && !barged) return;
+      if (p.cut) p.play(); else p.replay = true;
+    } else if (p) {
+      // A yes, or a read-out option, only counts once the question was heard, never over its own words.
+      if (strict && (over || at < p.askedAt + AFTER)) return;
       add('me', text);
       if (p.kind === 'permission') {
         const answer = v.yesOrNo(text);
         if (answer) { pending = null; s.working = true; show(); return act(() => p.answer(answer)); }
-        if (++p.tries < 2) { p.askedAt = Infinity; await say('Please say yes or no.'); p.askedAt = Date.now(); return; }
+        if (++p.tries < 2) { p.askedAt = Infinity; return p.play('Please say yes or no.'); }
         pending = null;
         show();
         return say("I'll leave it on the screen for you.");
@@ -88,6 +95,8 @@ export function createCall({ l, kind, id, from, v, agent = 'Claude', onChange = 
       show();
       return act(() => p.answer(v.choiceFrom(text, p.options)));
     }
+    // On the speaker the end of its own sentence can come back a moment after it stopped: not a message.
+    if (text.split(/\s+/).length >= 3 && v.isEcho(text, v.recentlySaid(4000))) return;
     add('me', text);
     if (kind === 'test') return say(`You said: ${text}.`);
     if (kind === 'chat') return send(text);
@@ -122,10 +131,24 @@ export function createCall({ l, kind, id, from, v, agent = 'Claude', onChange = 
       p = { kind: 'permission', options: [], open, answer: (a) => answerWith({ choice: a === 'yes' ? 'allow' : 'deny' }) };
       words = `${agent} asks to go ahead with ${short(item.title)}. Say yes to allow it, or no.`;
     }
-    Object.assign(p, { askedAt: Infinity, tries: 0 });
+    return arm(p, words);
+  }
+  // A question counts as asked only once it was heard in full. Cut off, or skipped because you talked over what came
+  // before it, it waits, and is asked again after what you said.
+  function arm(p, words) {
+    Object.assign(p, { askedAt: Infinity, tries: 0, cut: false });
+    p.play = (w = words) => {
+      p.cut = false;
+      return say(w).then((ok) => {
+        if (pending !== p) return;
+        if (ok) { p.askedAt = Date.now(); return; }
+        p.cut = true;
+        if (p.replay) { p.replay = false; p.play(); }
+      });
+    };
     pending = p;
     show();
-    return say(words).then(() => { p.askedAt = Date.now(); });
+    return p.play();
   }
   function chatTick() {
     const c = l.findChat(cid);
@@ -155,10 +178,8 @@ export function createCall({ l, kind, id, from, v, agent = 'Claude', onChange = 
       if (t.end) { say(words).then(() => hangUp(false)); continue; } // its goodbye
       const open = () => l.texts.find((x) => x.id === t.id)?.state === 'open';
       if (!t.ask || !open()) { say(words); continue; }
-      const p = { kind: 'text', options: t.options || [], open, askedAt: Infinity, tries: 0, answer: (pick) => l.call('text.answer', { id: t.id, text: pick, voice: true }) };
-      pending = p;
-      show();
-      say(p.options.length ? `${words} ${options(p.options)}` : words).then(() => { p.askedAt = Date.now(); });
+      const p = { kind: 'text', options: t.options || [], open, answer: (pick) => l.call('text.answer', { id: t.id, text: pick, voice: true }) };
+      arm(p, p.options.length ? `${words} ${options(p.options)}` : words);
     }
   }
 

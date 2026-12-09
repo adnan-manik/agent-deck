@@ -67,6 +67,7 @@ final class Page {
                 if (r.isForMainFrame() && MainActivity.shown != null) MainActivity.shown.askAddress("Can't open Agent Deck");
             }
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+                Voice.pause(); // a call's sound and microphone end with the page
                 if (v.getParent() != null) ((android.view.ViewGroup) v.getParent()).removeView(v);
                 v.destroy();
                 web = null;

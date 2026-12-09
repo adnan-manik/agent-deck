@@ -61,6 +61,55 @@ test('a permission is never answered by its own voice, only by a yes said after 
   call.end();
 });
 
+test('talking over its reply skips the question after it, which is asked again before any yes counts', async () => {
+  const p = phone();
+  const chat = { id: 'c4', agent: 'claude', status: 'working', asks: [] };
+  const l = laptop({ chat });
+  const call = createCall({ l, kind: 'chat', id: 'c4', v, agent: 'Claude' });
+  await call.start();
+  // Done: a reply, and a permission queued behind it.
+  chat.status = 'waiting';
+  l.items.get('c4').set('a1', { id: 'a1', kind: 'agent', text: 'I updated the config file for production.' });
+  chat.asks = [{ id: 'r9', title: 'Deploy to production' }];
+  call.tick();
+  await settle();
+  assert.equal(p.said.length, 1, 'the reply first');
+  // You talk over the reply: it stops, and the question behind it is skipped for now.
+  p.ear('partial', 'hold on one second');
+  p.ear('done', 'hold on one second');
+  await settle();
+  assert.deepEqual(sent(l, 'chat.send'), [{ id: 'c4', text: 'hold on one second', voice: true }], 'what you said goes on as a message');
+  later();
+  await p.hear('yes'); // meant for something else: the question wasn't heard yet
+  assert.deepEqual(sent(l, 'chat.answer'), []);
+  // The question is asked again after what you said, and only a yes after it counts.
+  await settle();
+  assert.match(p.said.at(-1), /Deploy to production\. Say yes/);
+  await p.finish();
+  later();
+  await p.hear('yes');
+  assert.deepEqual(sent(l, 'chat.answer'), [{ id: 'c4', requestId: 'r9', choice: 'allow' }]);
+  call.end();
+});
+
+test('the end of its own sentence, heard just after it stopped, is not sent', async () => {
+  const p = phone();
+  const chat = { id: 'c5', agent: 'claude', status: 'idle', asks: [] };
+  const l = laptop({ chat });
+  const call = createCall({ l, kind: 'chat', id: 'c5', v, agent: 'Claude' });
+  await call.start();
+  l.items.get('c5').set('a1', { id: 'a1', kind: 'agent', text: 'The migration ran and every table is up to date.' });
+  call.tick();
+  await settle();
+  await p.finish();
+  later(1000); // past the moment right after, but its words are still fresh
+  await p.hear('every table is up to date');
+  assert.deepEqual(sent(l, 'chat.send'), []);
+  await p.hear('great thanks'); // short, and yours
+  assert.deepEqual(sent(l, 'chat.send'), [{ id: 'c5', text: 'great thanks', voice: true }]);
+  call.end();
+});
+
 test('talking over it stops it, and what you said is sent; its own words heard back are not', async () => {
   const p = phone();
   const chat = { id: 'c2', agent: 'claude', status: 'working', asks: [] };
