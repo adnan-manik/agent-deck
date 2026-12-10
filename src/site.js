@@ -33,8 +33,10 @@ export function buildRelay(dir, keyHash) {
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(path.join(site, 'vendor'), { recursive: true });
   for (const name of [...fs.readdirSync(path.join(ROOT, 'app')), ...Object.keys(VENDOR).map((v) => `vendor/${v}`)]) fs.writeFileSync(path.join(site, name), readFile(name));
-  // Tells the app that it talks to the laptops through the relay.
-  fs.writeFileSync(path.join(site, 'index.html'), readFile('index.html').toString().replace('<head>', '<head>\n  <meta name="agent-deck-relay">'));
+  // Tells the app that it talks to the laptops through the relay, and which version it is: written into the page, that
+  // is known even if the phone was offline as the page loaded.
+  fs.writeFileSync(path.join(site, 'index.html'), readFile('index.html').toString()
+    .replace('<head>', `<head>\n  <meta name="agent-deck-relay">\n  <meta name="agent-deck-version" content="${version}">`));
   fs.writeFileSync(path.join(site, '_headers'), `/*\n${Object.entries(headers('wss://*.workers.dev')).map(([k, v]) => `  ${k}: ${v}\n`).join('')}/agent-deck.apk\n  Content-Type: application/vnd.android.package-archive\n`);
   fs.writeFileSync(path.join(site, 'version.json'), JSON.stringify({ version })); // lets any laptop see if the relay is older than itself
   fs.copyFileSync(path.join(ROOT, 'relay', 'worker.js'), path.join(dir, 'worker.js'));

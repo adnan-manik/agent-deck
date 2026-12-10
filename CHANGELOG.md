@@ -1,5 +1,11 @@
 # Changes
 
+## 0.3.12
+
+- The page knows its own version even if the phone was offline as it loaded, so "The app was updated" always shows when it should.
+- A power cut or crash no longer leaves Agent Deck's files full of zeros, and the command line copes with a damaged status file.
+- The Android app is unchanged (still 0.3.11).
+
 ## 0.3.11
 
 - A question the agent hadn't finished asking (because you talked over what came before it) is asked again in full before your "yes" counts.

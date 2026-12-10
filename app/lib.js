@@ -414,7 +414,7 @@ export const appOutdated = () => !!APP && (!APP.bioState || apkHere() < apkWante
 
 // The app this page came with. When a laptop updates the relay, the phone offers to load the new one.
 const appVersion = () => fetch('/version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : {})).then((v) => v.version || null, () => null);
-const loadedApp = appVersion();
+const loadedApp = Promise.resolve(document.querySelector('meta[name=agent-deck-version]')?.content || null).then((v) => v || appVersion());
 export let newApp = false;
 let checkingApp = null;
 export function checkApp() {
