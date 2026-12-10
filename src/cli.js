@@ -12,6 +12,9 @@ import { setPin, newCode, newPairCode, revoke } from './auth.js';
 import { VERSION, needNode, newer, relayVersion, relayExists, deploy } from './deploy.js';
 import { checkCode } from './relay.js';
 
+// What the running service last wrote about itself. Only a status note: if a crash left it unreadable, it says nothing.
+const service = () => { try { return readJson('service.json', {}) || {}; } catch { return {}; } };
+
 const LISTS = '0.3.7'; // relays from this version on keep a list of laptops, and approve new ones from the phone
 
 const SELF = fileURLToPath(import.meta.url);
@@ -93,7 +96,7 @@ async function joinRelay() {
 async function relayReady() {
   let asked = false;
   for (let i = 0; i < 900; i++) {
-    const { relay } = readJson('service.json', {});
+    const { relay } = service();
     if (relay === 'connected') return say('This laptop is connected to the relay.');
     if (/refused/.test(relay || '')) {
       throw new Error(`${relay} If you removed it on the phone by mistake, open Laptops on the phone, find it under "Removed", and let it ask again.`
@@ -104,13 +107,13 @@ async function relayReady() {
     if (i === 180 && !asked) break;
     await new Promise((r) => setTimeout(r, 1000));
   }
-  say(`Not connected yet: ${readJson('service.json', {}).relay || 'no answer'}\nThis laptop keeps trying. Run "agent-deck relay" to check, then "agent-deck pair".`);
+  say(`Not connected yet: ${service().relay || 'no answer'}\nThis laptop keeps trying. Run "agent-deck relay" to check, then "agent-deck pair".`);
 }
 
 const isRunning = () => fetch(`http://127.0.0.1:${PORT}/`).then((r) => r.ok, () => false);
 
 async function stop() {
-  const { pid } = readJson('service.json', {});
+  const { pid } = service();
   if (!pid || !(await isRunning())) return false;
   if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true });
   else process.kill(pid);
@@ -158,7 +161,7 @@ const commands = {
     if (!relay) return say('This laptop has no relay. Run "agent-deck setup".');
     if (process.argv[3] === 'forget') { saveConfig({ relay: null }); return say('Forgotten. Run "agent-deck setup" to connect again.'); }
     if (process.argv[3] === 'code') return say(`Join code:  ${spaced(relay.key)}   (only for laptops with Agent Deck older than ${LISTS}; keep it to yourself)`);
-    say(`Address:     ${relay.url}\nCheck code:  ${checkCode(relay.key)}\nStatus:      ${readJson('service.json', {}).relay || 'not running'}`);
+    say(`Address:     ${relay.url}\nCheck code:  ${checkCode(relay.key)}\nStatus:      ${service().relay || 'not running'}`);
     say('\nTo add a laptop: run Install.cmd on it, answer y, give it this address, then approve it on your phone.');
   },
   async start() {

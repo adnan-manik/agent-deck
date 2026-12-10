@@ -20,11 +20,13 @@ export function readJson(name, fallback) {
   }
 }
 
-// Write to a temporary file first, so a crash never leaves a half-written file.
+// Write to a temporary file first, and onto the disk before it takes the old one's place, so a crash or a power cut
+// never leaves a half-written file, or one full of zeros.
 export function writeJson(name, value) {
   const file = path.join(HOME, name);
   const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(value, null, 2), { mode: 0o600 });
+  const fd = fs.openSync(tmp, 'w', 0o600);
+  try { fs.writeFileSync(fd, JSON.stringify(value, null, 2)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
   fs.renameSync(tmp, file);
 }
 
