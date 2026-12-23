@@ -93,6 +93,13 @@ test('files open in pieces, and attachments arrive in the uploads folder', async
   assert.ok(parts.length >= 3);
   assert.deepEqual(Buffer.concat(parts), big);
 
+  // Paths an agent mentions: files (looked up in the chat's folder when relative), folders, and what isn't there.
+  const info = await c.call('file.info', { cwd: project, paths: ['photo.png', path.join(project, 'notes.md'), project, '/api/users', 'nope.txt'] });
+  assert.deepEqual(info.map((i) => i.kind), ['file', 'file', 'folder', 'none', 'none']);
+  assert.equal(info[0].full, path.join(project, 'photo.png'));
+  assert.deepEqual([info[0].type, info[0].size, info[0].name], ['image/png', big.length, 'photo.png']);
+  assert.equal(info[1].type, 'text/plain');
+
   const first = await c.call('file.put', { chatId: 'abc', name: '../../evil.txt', data: Buffer.from('hello ').toString('base64') });
   const last = await c.call('file.put', { upload: first.upload, data: Buffer.from('world').toString('base64'), done: true });
   assert.equal(last.path, first.path);

@@ -146,6 +146,11 @@ final class Page {
         @JavascriptInterface public void bioLoad() { main.post(() -> Fingerprint.load(MainActivity.shown, toPage())); }
         @JavascriptInterface public void bioRemove(String id) { Fingerprint.remove(c, id); }
         @JavascriptInterface public String openFile(String name, String type, String base64) { return Shared.open(c, name, type, base64); }
+        // Saving a laptop's file in Downloads, in pieces (Saved.java).
+        @JavascriptInterface public String saveStart(String name, String type) { return Saved.start(c, name, type); }
+        @JavascriptInterface public String saveChunk(String id, String base64) { return Saved.piece(id, base64); }
+        @JavascriptInterface public String saveEnd(String id, boolean keep) { return Saved.end(c, id, keep); }
+        @JavascriptInterface public void copy(String text) { main.post(() -> Saved.copy(c, text)); }
 
         // Talking with an agent (Voice.java). Each speak and hear has an id the page hears back with.
         @JavascriptInterface public boolean canTalk() { return Voice.available(c); }

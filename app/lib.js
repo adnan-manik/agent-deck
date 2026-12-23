@@ -112,6 +112,35 @@ class Laptop {
     }
   }
   has(feature) { return this.features.includes(feature); }
+  // What a path an agent mentioned is on this laptop: { kind: 'file' | 'folder' | 'none', full, name, size, type }.
+  // The paths on a screen are asked for together, once.
+  fileInfo(p, cwd = '') {
+    const key = `${cwd}\n${p}`;
+    this.infos ??= new Map();
+    if (this.infos.has(key)) return this.infos.get(key);
+    const asked = new Promise((ok) => {
+      this.infoQueue ??= [];
+      this.infoQueue.push({ p, cwd, ok });
+      clearTimeout(this.infoTimer);
+      this.infoTimer = setTimeout(() => {
+        const queue = this.infoQueue;
+        this.infoQueue = [];
+        const byFolder = new Map();
+        for (const q of queue) byFolder.set(q.cwd, [...(byFolder.get(q.cwd) || []), q]);
+        for (const [dir, list] of byFolder) {
+          this.call('file.info', { cwd: dir, paths: list.map((q) => q.p) })
+            .then((r) => list.forEach((q, i) => {
+              const got = r[i] || { kind: 'none' };
+              // Not there (yet): an agent may name a file before it makes it, so ask again later.
+              if (got.kind === 'none') setTimeout(() => this.infos.delete(`${q.cwd}\n${q.p}`), 30_000);
+              q.ok(got);
+            }), () => list.forEach((q) => { this.infos.delete(`${q.cwd}\n${q.p}`); q.ok({ kind: 'unknown' }); }));
+        }
+      }, 40);
+    });
+    this.infos.set(key, asked);
+    return asked;
+  }
   async unlock(pin) { await this.call('unlock', { pin }); await this.load(); }
   async unlockBio(key) { await this.call('unlock', { bio: key }); await this.load(); }
   async loadItems(id) {
@@ -325,6 +354,66 @@ export async function fetchFile(l, path, progress) {
     progress?.(r.size ? offset / r.size : 1);
   }
   return { name: first.name, path: first.path, type: first.type, size: first.size, blob: new Blob(parts, { type: first.type }) };
+}
+// Pictures and videos shown in a chat, kept while the page is open so they aren't fetched again. At most ~80 MB.
+const media = new Map();
+export function mediaFile(l, full, progress) {
+  const key = `${l.id}\n${full}`;
+  if (media.has(key)) { const m = media.get(key); media.delete(key); media.set(key, m); return m.got; }
+  const m = { size: 0 };
+  m.got = fetchFile(l, full, progress).then((f) => {
+    m.size = f.size;
+    m.url = URL.createObjectURL(f.blob);
+    let total = [...media.values()].reduce((n, x) => n + x.size, 0);
+    for (const [k, x] of media) { if (total <= 80 * 1048576 || x === m) break; if (x.url) URL.revokeObjectURL(x.url); total -= x.size; media.delete(k); }
+    return { ...f, url: m.url };
+  }, (e) => { media.delete(key); throw e; });
+  media.set(key, m);
+  return m.got;
+}
+// Saves a laptop's file on the phone. The Android app writes it to Downloads piece by piece; a browser downloads it.
+export const canSave = () => !APP || !!APP.saveStart;
+export async function saveFile(l, full, { blob, name, type } = {}, progress) {
+  if (APP?.saveStart) {
+    let id = '';
+    const piece = async (b64) => { const problem = APP.saveChunk(id, b64); if (problem) throw new Error(problem); };
+    try {
+      if (blob) {
+        id = APP.saveStart(name, type || 'application/octet-stream');
+        if (id.startsWith('!')) throw new Error(id.slice(1));
+        for (let at = 0; at < blob.size; at += 192 * 1024) { await piece(await toBase64(blob.slice(at, at + 192 * 1024))); progress?.(Math.min(1, (at + 192 * 1024) / blob.size)); }
+      } else {
+        for (let offset = 0, done = false; !done;) {
+          const r = await l.call('file.read', { path: full, offset });
+          if (!id) { id = APP.saveStart(r.name, r.type); if (id.startsWith('!')) throw new Error(id.slice(1)); name = r.name; }
+          if (r.data) await piece(r.data);
+          offset += atob(r.data).length;
+          done = r.done || !r.data;
+          progress?.(r.size ? offset / r.size : 1);
+        }
+      }
+      const problem = APP.saveEnd(id, true);
+      if (problem) throw new Error(problem);
+      return name;
+    } catch (e) { if (id && !id.startsWith('!')) APP.saveEnd(id, false); throw e; }
+  }
+  const f = blob ? { blob, name } : await fetchFile(l, full, progress);
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(f.blob), download: f.name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  return f.name;
+}
+export async function copyText(text) {
+  if (APP?.copy) { APP.copy(text); return; }
+  try { await navigator.clipboard.writeText(text); return; } catch { /* not allowed here: the old way */ }
+  const box = Object.assign(document.createElement('textarea'), { value: text });
+  document.body.append(box);
+  box.select();
+  const ok = document.execCommand('copy');
+  box.remove();
+  if (!ok) throw new Error("The phone didn't let the app copy it.");
 }
 export const toBase64 = (blob) => new Promise((ok, no) => {
   const r = new FileReader();

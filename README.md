@@ -10,7 +10,7 @@ Agent Deck puts a small service on each laptop and an app on your phone. From th
 - **Model, effort and permissions** per chat, with the lists coming from Claude Code and Codex. New chats start in **Auto**, which gets on with safe steps and only asks about risky ones. "Always allow in this project" is saved, so the agent stops asking the same thing.
 - **Requests in one place.** When an agent needs an answer or an approval, it shows on the home screen and as a notification.
 - **Tidy transcripts.** A run of tool steps folds into one line, such as "Edited app.js, ran 3 commands". Tap it to see each step and its output.
-- **Files.** Images, text and Markdown open on the phone, and PDFs and documents open in another app. You can browse a project's files and attach photos or files to a message.
+- **Files.** When an agent names a file in a reply, tap it to download it to the phone or copy its path. Pictures and videos it shares, and pictures it looks at, show right in the chat; other files show as a card. Text and Markdown open on the phone, and PDFs and documents open in another app. You can browse a project's files and attach photos or files to a message.
 - **Laptops.** Each laptop shows its CPU, memory and battery, and has a terminal. You can open Claude, Codex, Antigravity, VS Code or a terminal on it, and get told when it turns on.
 - **Tasks.** A simple task board whose tasks you can hand to an agent.
 - **Fingerprint unlock** on Android, so you don't have to type the PIN every time.
@@ -30,7 +30,7 @@ Agent Deck puts a small service on each laptop and an app on your phone. From th
 - **`src/`** is the laptop service (Node.js). It listens on `127.0.0.1` only and connects out to the relay, so nothing on the laptop is opened to the internet. It runs the agents through the Claude Agent SDK, the Codex app-server and the Gemini CLI's ACP mode, and reads their chat files to list the desktop apps' chats.
 - **`relay/`** is a Cloudflare Worker with one Durable Object room per laptop. It serves the phone app and passes sealed messages between phones and laptops. Each laptop has its own key, and the relay keeps the list of keys and the room each one opens in its own storage, so sending the relay again never changes who can connect. A laptop with a key the relay doesn't know is asked to wait, and shows on the phone, which approves it through a laptop already on the list. The key of the laptop that sent the relay may take a room nobody has yet: that's how the first laptop, and laptops set up before 0.3.7, get on.
 - **`app/`** is the phone app: Preact and htm, with no build step. It works as an installable web app on iPhone and inside the Android app.
-- **`android/`** is a small Android wrapper (plain Java, no Gradle) that adds notifications, fingerprint unlock and opening files in other apps. `app/agent-deck.apk` is a prebuilt copy.
+- **`android/`** is a small Android wrapper (plain Java, no Gradle) that adds notifications, fingerprint unlock, saving files to Downloads and opening them in other apps. `app/agent-deck.apk` is a prebuilt copy.
 - **Encryption** (`app/secure.js`, used by both sides): every connection makes new ECDH keys, mixed with a secret both sides already share (the pairing code the first time, the phone's own key after that). Messages are sealed with AES-GCM and numbered, so a relay can't read, change, replay or reorder them.
 
 ## Install

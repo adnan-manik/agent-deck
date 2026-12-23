@@ -1,7 +1,7 @@
 // The screens: home, chats, tasks, laptops, terminal, pairing.
 import { h, render } from '/vendor/preact.mjs';
 import { useState, useEffect, useRef, useLayoutEffect } from '/vendor/hooks.mjs';
-import { APP, RELAY, laptops, pairLaptop, pushSupported, pushOn, setPush, fetchFile, sendFile, toBase64, toDataUrl, bioReady, bioLaptops, bioUnlock, bioRemember, bioForget, appOutdated, newApp, answerCall } from '/lib.js';
+import { APP, RELAY, laptops, pairLaptop, pushSupported, pushOn, setPush, fetchFile, sendFile, mediaFile, saveFile, canSave, copyText, toBase64, toDataUrl, bioReady, bioLaptops, bioUnlock, bioRemember, bioForget, appOutdated, newApp, answerCall } from '/lib.js';
 import { markdown } from '/md.js';
 import { Talk, Mic } from '/talk.js';
 import { canTalk } from '/voice.js';
@@ -325,41 +325,135 @@ function groupSteps(items) {
     if (it.kind === 'tool' && out.at(-1)?.kind === 'steps') out.at(-1).steps.push(it);
     else if (it.kind === 'tool') out.push({ kind: 'steps', id: `steps ${it.id}`, steps: [it] });
     else out.push(it);
+    // A picture it looked at shows right there, after the step.
+    if (it.kind === 'tool' && it.file && it.state !== 'failed' && /^(Read|Look at image|View image)$/.test(it.title) && /^image\//.test(guessType(it.file))) {
+      out.push({ kind: 'media', id: `media ${it.id}`, path: it.file });
+    }
   }
   return out;
 }
 
 /* ---------- Files: open one, or look through a project ---------- */
 const TEXTY = /^text\/|json|xml|javascript|svg/;
+const SHOWS = /^image\/(png|jpeg|gif|webp|bmp|svg\+xml|x-icon|avif)$/; // pictures the phone can show itself
+const isVideo = (type) => /^video\//.test(type || '');
+const MB = 1048576;
+const EXT_TYPE = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml', avif: 'image/avif',
+  mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' };
+const guessType = (p) => EXT_TYPE[(String(p).match(/\.(\w+)$/)?.[1] || '').toLowerCase()] || '';
+const kindIcon = (type) => (SHOWS.test(type) || /^image\//.test(type) ? 'image' : isVideo(type) ? 'video' : 'file');
+const typeName = (info) => {
+  const ext = (info.name.match(/\.(\w+)$/)?.[1] || '').toUpperCase();
+  return /^image\//.test(info.type) ? `${ext || 'Picture'} picture` : isVideo(info.type) ? `${ext || ''} video`.trim() : ext ? `${ext} file` : 'File';
+};
+// What a laptop path is: from the laptop when it can say, otherwise guessed from the name.
+const infoOf = (l, p, cwd) => (l.has('fileinfo') ? l.fileInfo(p, cwd)
+  : Promise.resolve({ kind: 'file', full: p, name: folderName(p), type: guessType(p), size: null }));
+
+// A file of the laptop's: a picture or video shows, and you can save it on the phone or copy where it is.
 function FileView({ l, path, onClose }) {
-  const [file, setFile] = useState(null);
+  const [info, setInfo] = useState(null);
+  const [got, setGot] = useState(null);
   const [done, setDone] = useState(0);
   const [error, setError] = useState('');
-  const [shown, setShown] = useState(null);
+  const [note, setNote] = useState('');
+  const [broken, setBroken] = useState(false);
+  const live = useRef(true);
+  useEffect(() => () => { live.current = false; }, []);
+  const load = (i) => {
+    setError('');
+    const progress = (p) => live.current && setDone(p);
+    const shown = SHOWS.test(i.type) || isVideo(i.type)
+      ? mediaFile(l, i.full, progress).then((f) => ({ url: f.url, blob: f.blob }))
+      : fetchFile(l, i.full, progress).then(async (f) => ({ blob: f.blob, text: TEXTY.test(f.type) ? await f.blob.text() : undefined }));
+    shown.then((g) => live.current && setGot(g), (e) => live.current && setError(e.message));
+  };
   useEffect(() => {
-    let live = true;
-    fetchFile(l, path, (p) => live && setDone(p)).then(async (f) => {
-      if (!live) return;
-      setFile(f);
-      if (f.type.startsWith('image/')) setShown({ image: await toDataUrl(f.blob) });
-      else if (TEXTY.test(f.type)) setShown({ text: await f.blob.text() });
-    }, (e) => live && setError(e.message));
-    return () => { live = false; };
+    infoOf(l, path).then((i) => {
+      if (!live.current) return;
+      if (i.kind === 'folder') return setError('That is a folder.');
+      if (i.kind === 'none') return setError("This file isn't on the laptop any more.");
+      const known = i.kind === 'file' ? i : { kind: 'file', full: path, name: folderName(path), type: guessType(path), size: null };
+      setInfo(known);
+      // Pictures and text open by themselves; a video waits for Play, since it can be big.
+      const small = (limit) => known.size == null || known.size <= limit;
+      if ((SHOWS.test(known.type) && small(15 * MB)) || (TEXTY.test(known.type) && small(2 * MB))) load(known);
+    });
   }, [path]);
+  const download = async () => {
+    setNote('');
+    const name = await saveFile(l, info.full, got?.blob ? { blob: got.blob, name: info.name, type: info.type } : {}, (p) => live.current && setDone(p));
+    if (live.current) setNote(APP ? `Saved ${name} in Downloads.` : `Downloading ${name}.`);
+  };
+  const copy = async () => { await copyText(info.full); if (live.current) setNote('Copied where the file is.'); };
   const openElsewhere = async () => {
-    const problem = APP.openFile(file.name, file.type, await toBase64(file.blob));
+    const blob = got?.blob || (await fetchFile(l, info.full, (p) => live.current && setDone(p))).blob;
+    const problem = APP.openFile(info.name, info.type, await toBase64(blob));
     if (problem) throw new Error(problem);
   };
   const isMd = /\.(md|markdown)$/i.test(path);
-  return html`<${Sheet} title=${folderName(path)} onClose=${onClose}>
-    <p class="hint">${path}${file ? ` · ${size(file.size)}` : ''}</p>
+  const tooBig = info?.size > 50 * MB;
+  const video = info && isVideo(info.type);
+  return html`<${Sheet} title=${info?.name || folderName(path)} onClose=${onClose}>
     ${error && html`<p class="error" role="alert">${error}</p>`}
-    ${!file && !error && html`<p class="busy" role="status">Getting the file ${Math.round(done * 100)}%</p>`}
-    ${shown?.image && html`<img class="preview" src=${shown.image} alt=${folderName(path)} />`}
-    ${shown?.text !== undefined && (isMd ? html`<div class="reply doc">${markdown(shown.text)}</div>` : html`<${Code} text=${shown.text} />`)}
-    ${file && !shown && html`<p>This kind of file opens in another app.</p>`}
-    ${file && (APP?.openFile ? html`<${Act} class="btn wide" run=${openElsewhere}>Open in another app<//>`
-      : html`<a class="btn wide" download=${file.name} href=${URL.createObjectURL(file.blob)}>Save to this phone</a>`)}<//>`;
+    ${info && html`<div class="file-card static"><span class="file-icon"><${Icon} name=${kindIcon(info.type)} size="26" /></span>
+      <span class="grow"><b>${info.name}</b><small>${[typeName(info), info.size != null && size(info.size)].filter(Boolean).join(' · ')}</small><small class="where">${info.full}</small></span></div>`}
+    ${info && !got && !error && (got === null && done > 0) && html`<p class="busy" role="status">Getting the file ${Math.round(done * 100)}%</p>`}
+    ${got?.url && !broken && (video
+      ? html`<video class="preview" src=${got.url} controls autoplay playsinline onError=${() => setBroken(true)}></video>`
+      : html`<img class="preview" src=${got.url} alt=${info.name} onError=${() => setBroken(true)} />`)}
+    ${broken && html`<p class="hint">This phone can't show this ${video ? 'video' : 'picture'} itself. Download it to open it in another app.</p>`}
+    ${video && !got && !tooBig && done === 0 && html`<button type="button" class="btn wide" onClick=${() => load(info)}><${Icon} name="play" size="20" />Play here</button>`}
+    ${got?.text !== undefined && (isMd ? html`<div class="reply doc">${markdown(got.text)}</div>` : html`<${Code} text=${got.text} />`)}
+    ${tooBig && html`<p class="hint">It's ${size(info.size)}: the phone can get files up to 50 MB. You can still copy where it is.</p>`}
+    ${note && html`<p class="ok" role="status">${note}</p>`}
+    ${info && html`<div class="file-actions">
+      ${!tooBig && (canSave() ? html`<${Act} class="btn main" run=${download}><${Icon} name="download" size="20" />Download<//>`
+        : html`<${Act} class="btn main" run=${openElsewhere}>Open in another app<//>`)}
+      <${Act} class="btn" run=${copy}><${Icon} name="copy" size="20" />Copy path<//>
+      ${!tooBig && canSave() && APP?.openFile && !got?.url && got?.text === undefined && html`<${Act} class="btn quiet" run=${openElsewhere}>Open in another app<//>`}</div>`}<//>`;
+}
+
+// A file path in a reply. In a sentence it's a link to tap; on its own line a picture or video shows, or a card.
+// A path that isn't a file on the laptop (a folder, or nothing) stays as it was written.
+function FileRef({ l, cwd, p, label, block, code, open }) {
+  const [info, setInfo] = useState(null);
+  useEffect(() => { let live = true; infoOf(l, p, cwd).then((i) => live && setInfo(i)); return () => { live = false; }; }, [p, cwd]);
+  const plain = code ? html`<code>${label}</code>` : label;
+  if (!info || info.kind !== 'file') return block ? html`<p>${plain}</p>` : plain;
+  // A link rather than a button, so a long path wraps like the words around it.
+  if (!block) return html`<a href="#" role="button" class=${code ? 'path-link code' : 'path-link'} onClick=${(e) => { e.preventDefault(); open(info.full); }}>${label}</a>`;
+  return html`<${FileBlock} l=${l} info=${info} open=${open} />`;
+}
+function FileBlock({ l, info, open }) {
+  const [url, setUrl] = useState(null);
+  const [done, setDone] = useState(0);
+  const [broken, setBroken] = useState(false);
+  const [error, setError] = useState('');
+  const box = useRef();
+  const picture = SHOWS.test(info.type) && (info.size == null || info.size <= 15 * MB);
+  const video = isVideo(info.type) && (info.size == null || info.size <= 50 * MB);
+  const get = () => mediaFile(l, info.full, setDone).then((f) => setUrl(f.url), (e) => setError(e.message));
+  // A picture loads once it scrolls into view; a video when you tap Play.
+  useEffect(() => {
+    if (!picture) return;
+    const seen = new IntersectionObserver(([e]) => { if (e.isIntersecting) { seen.disconnect(); get(); } }, { rootMargin: '300px' });
+    seen.observe(box.current);
+    return () => seen.disconnect();
+  }, [info.full]);
+  const caption = html`<button type="button" class="media-caption" onClick=${() => open(info.full)}><span class="grow">${info.name}</span>
+    <small>${info.size != null ? size(info.size) : ''}</small><${Icon} name="more" size="18" /></button>`;
+  if ((picture || video) && !broken && !error) {
+    return html`<figure class="media" ref=${box}>
+      ${url ? (video ? html`<video src=${url} controls autoplay playsinline onError=${() => setBroken(true)}></video>`
+        : html`<button type="button" class="media-open" aria-label=${`Open ${info.name}`} onClick=${() => open(info.full)}><img src=${url} alt=${info.name} onError=${() => setBroken(true)} /></button>`)
+      : video && done === 0 ? html`<button type="button" class="media-wait play" aria-label=${`Play ${info.name}`} onClick=${get}><${Icon} name="play" size="34" /></button>`
+      : html`<div class="media-wait" role="status">${done > 0 ? `${Math.round(done * 100)}%` : ''}</div>`}
+      ${caption}</figure>`;
+  }
+  return html`<button type="button" class="file-card" onClick=${() => open(info.full)}><span class="file-icon"><${Icon} name=${kindIcon(info.type)} size="26" /></span>
+    <span class="grow"><b>${info.name}</b><small>${[typeName(info), info.size != null && size(info.size)].filter(Boolean).join(' · ')}</small></span>
+    <${Icon} name="download" size="20" /></button>`;
 }
 const size = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 function Files({ l, start, onClose }) {
@@ -429,6 +523,8 @@ function Chat({ l, id }) {
     stick.current = true;
     try { await l.call('chat.send', { id: cid, text: msg }); } catch (e) { type(said); setFiles(sent); setError(e.message); }
   };
+  // File paths in its replies: tap one to save it or copy it; pictures and videos show.
+  const paths = l.has('fileinfo') ? { path: (p, o) => html`<${FileRef} l=${l} cwd=${chat.cwd} p=${p} label=${o.label} block=${o.block} code=${o.code} open=${setView} />` } : undefined;
   const settings = [chat.model && (l.models?.[chat.agent]?.find((m) => m.value === chat.model)?.label || chat.model), chat.effort && EFFORTS[chat.effort], modeName(chat.mode)].filter(Boolean).join(' · ');
   return html`<div class="chat">
     <header class="bar"><a class="round" href="#/chats" aria-label="Back to chats"><${Icon} name="back" /></a>
@@ -437,8 +533,9 @@ function Chat({ l, id }) {
       <button type="button" class="round" aria-label="Chat options" onClick=${() => setMenu('menu')}><${Icon} name="more" /></button></header>
     ${l.has('settings') && html`<button type="button" class="settings-chip" onClick=${() => setMenu('settings')}>${settings}<${Icon} name="chevron" size="14" /></button>`}
     <div class="stream" ref=${scroll} onScroll=${(e) => { const s = e.target; stick.current = s.scrollHeight - s.scrollTop - s.clientHeight < 60; }}><div>
-      ${groupSteps(items).map((it) => (it.kind === 'user' ? html`<div class="mine reply" key=${it.id}>${markdown(it.text)}</div>`
-        : it.kind === 'agent' ? html`<div class="reply" key=${it.id}>${markdown(it.text)}</div>`
+      ${groupSteps(items).map((it) => (it.kind === 'user' ? html`<div class="mine reply" key=${it.id}>${markdown(it.text, paths)}</div>`
+        : it.kind === 'agent' ? html`<div class="reply" key=${it.id}>${markdown(it.text, paths)}</div>`
+        : it.kind === 'media' ? html`<div class="reply" key=${it.id}><${FileRef} l=${l} p=${it.path} label=${it.path} block open=${setView} /></div>`
         : it.kind === 'steps' ? html`<${Steps} key=${it.id} steps=${it.steps} view=${setView} />`
         : it.kind === 'request' ? html`<${Request} key=${it.id} l=${l} chat=${chat} item=${it} />`
         : html`<p key=${it.id} class=${it.bad ? 'note bad' : 'note'}>${it.text}</p>`))}
