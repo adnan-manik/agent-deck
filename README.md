@@ -11,6 +11,7 @@ Agent Deck puts a small service on each laptop and an app on your phone. From th
 - **Requests in one place.** When an agent needs an answer or an approval, it shows on the home screen and as a notification.
 - **Tidy transcripts.** A run of tool steps folds into one line, such as "Edited app.js, ran 3 commands". Tap it to see each step and its output.
 - **Files.** When an agent names a file in a reply, tap it to download it to the phone or copy its path. Pictures and videos it shares, and pictures it looks at, show right in the chat; other files show as a card. Text and Markdown open on the phone, and PDFs and documents open in another app. You can browse a project's files and attach photos or files to a message.
+- **Open apps.** A laptop's page lists the apps open on it, like Task Manager, with their memory and CPU use, and can close or end one (Windows).
 - **Laptops.** Each laptop shows its CPU, memory and battery, and has a terminal. You can open Claude, Codex, Antigravity, VS Code or a terminal on it, and get told when it turns on.
 - **Tasks.** A simple task board whose tasks you can hand to an agent.
 - **Fingerprint unlock** on Android, so you don't have to type the PIN every time.

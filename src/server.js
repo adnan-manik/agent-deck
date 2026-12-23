@@ -15,6 +15,7 @@ import { createWhatsApp } from './whatsapp.js';
 import { readFile, headers, ROOT } from './site.js';
 import { listFiles, readFile as readPiece, receive, fileInfo } from './files.js';
 import { listApps, openApp } from './apps.js';
+import { openApps, closeApp, canListApps } from './running.js';
 import { connectRelay, relayLaptops, relaySignal } from './relay.js';
 import { createUpdates } from './update.js';
 import { createCalls } from './calls.js';
@@ -24,7 +25,7 @@ import { clip } from './agents/rpc.js';
 
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 // What this laptop can do, so a newer phone app hides what an older laptop lacks.
-const FEATURES = ['native', 'settings', 'files', 'upload', 'apps', 'bio', 'alerts', 'update', 'calls', 'texts', 'voice', 'laptops', 'fileinfo'];
+const FEATURES = ['native', 'settings', 'files', 'upload', 'apps', 'bio', 'alerts', 'update', 'calls', 'texts', 'voice', 'laptops', 'fileinfo', ...(canListApps ? ['running'] : [])];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.apk': 'application/vnd.android.package-archive', '.webmanifest': 'application/manifest+json' };
 const HEADERS = headers('ws://localhost:* ws://127.0.0.1:*');
 
@@ -156,6 +157,8 @@ Open Agent Deck to answer, or reply here.` });
     'files.list': (p) => listFiles(p), 'file.read': (p) => readPiece(p), 'file.info': (p) => fileInfo(p), 'file.put': (p) => receive(p),
     'apps.list': () => listApps(),
     'apps.open': async (p, ws) => { await openApp(p); audit(`opened ${p.id}${p.action && p.action !== 'open' ? ` (${p.action})` : ''}`, ws.phone.name); },
+    'running.list': () => openApps(),
+    'running.close': async (p, ws) => { const app = await closeApp(p); audit(`${p.how === 'end' ? 'ended' : 'closed'} ${app.name} on the laptop`, ws.phone.name); },
     'bio.enable': (_, ws) => ({ key: auth.bioEnable(ws.phone.id) }), 'bio.disable': (_, ws) => { auth.bioDisable(ws.phone.id); },
     'alerts.set': (p) => { saveConfig({ alerts: { ...config().alerts, online: !!p.online } }); broadcast('alerts', alerts()); return alerts(); },
     'task.add': (p) => chats.addTask(p), 'task.edit': (p) => chats.editTask(p), 'task.start': (p) => chats.startTask(p), 'task.remove': (p) => chats.removeTask(p),

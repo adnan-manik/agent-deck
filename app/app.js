@@ -750,6 +750,35 @@ function Apps({ l }) {
   return html`<section><h2>Apps on this laptop</h2><div class="apps">${apps.map((a) => html`<${Act} key=${a.id} class="btn" run=${() => l.call('apps.open', { id: a.id })}><${Icon} name="apps" size="18" />${a.name}<//>`)}</div>
     <p class="hint">They open on the laptop's screen. To open a project in one, use a chat's options.</p></section>`;
 }
+// The apps open on the laptop, like Task Manager: biggest first. It looks again every 10 seconds while you watch.
+const memory = (n) => (n >= 1073741824 ? `${(n / 1073741824).toFixed(1)} GB` : `${Math.round(n / 1048576)} MB`);
+function RunningApps({ l }) {
+  const [apps, setApps] = useState(null);
+  const [error, setError] = useState('');
+  const [open, setOpen] = useState(null);
+  const [ending, setEnding] = useState(null);
+  const look = () => l.call('running.list').then((a) => { setApps(a); setError(''); }, (e) => setError(e.message));
+  useEffect(() => {
+    look();
+    const t = setInterval(() => { if (document.visibilityState === 'visible' && (!APP || APP.isShown?.() !== false)) look(); }, 10_000);
+    return () => clearInterval(t);
+  }, [l]);
+  const act = async (a, how) => { await l.call('running.close', { id: a.id, key: a.key, how }); setOpen(null); setEnding(null); setTimeout(look, 1500); };
+  return html`<section><h2>Open apps${apps?.length ? html` <small class="num">${apps.length}</small>` : ''}</h2>
+    ${error && html`<p class="error" role="alert">${error}</p>`}
+    ${!apps && !error && html`<p class="busy" role="status">Looking at the laptop</p>`}
+    ${apps && !apps.length && html`<p class="hint">No app has a window open.</p>`}
+    ${apps?.length > 0 && html`<ul class="list running">${apps.map((a) => html`<li key=${a.key}>
+      <button type="button" class="item" aria-expanded=${open === a.key} onClick=${() => { setOpen(open === a.key ? null : a.key); setEnding(null); }}>
+        <span class="grow"><b>${a.name}</b><small>${a.windows > 1 ? `${a.windows} windows · ` : ''}${a.title}</small></span>
+        <span class="side"><small class="num">${memory(a.memory)}</small><small class="num">${a.cpu == null ? '' : `${a.cpu}% CPU`}</small></span></button>
+      ${open === a.key && html`<div class="running-acts">${a.self ? html`<p class="hint">This is Agent Deck itself.</p>`
+        : ending === a.key ? html`<p>End ${a.name} now? Anything unsaved in it is lost.</p>
+            <div class="row"><${Act} class="btn danger" run=${() => act(a, 'end')}>End task<//><button type="button" class="btn" onClick=${() => setEnding(null)}>Keep it</button></div>`
+        : html`<div class="row"><${Act} class="btn" run=${() => act(a, 'close')}>Close<//>
+            ${!a.windowsPart && html`<button type="button" class="btn danger" onClick=${() => setEnding(a.key)}>End task…</button>`}</div>`}</div>`}</li>`)}</ul>
+      <p class="hint">Close asks an app to close, like clicking its X: it may ask on the laptop's screen to save first. End task stops it at once.</p>`}</section>`;
+}
 function Alerts({ l, push, setPushNow }) {
   return html`<section><h2>Notifications</h2>${pushSupported()
     ? html`<${Act} class="btn wide" run=${async () => { await setPush(l, !push); setPushNow(!push); }}>${push ? 'Turn off agent notifications' : 'Notify me when an agent needs me'}<//>`
@@ -838,6 +867,7 @@ function LaptopPage({ l }) {
         <${Act} class="btn wide" run=${() => openTerminal(l)}>Open a terminal<//></section>
       ${s.power && html`<section><h2>Power</h2><${Power} l=${l} /></section>`}
       ${l.has('apps') && html`<${Apps} l=${l} />`}
+      ${l.has('running') && html`<${RunningApps} l=${l} />`}
       <${Alerts} l=${l} push=${push} setPushNow=${setPushState} />
       <${Calls} l=${l} />
       <${Texting} l=${l} />

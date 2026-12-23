@@ -12,7 +12,7 @@ export const looksLikePath = (s, inCode = false) => {
   return ABSOLUTE.test(t) ? !/\s/.test(t) || inCode : inCode && RELATIVE.test(t) && !/^\d+(\.\d+)+$/.test(t);
 };
 // Paths written in a sentence: absolute or ./ ones, ending before a space or a closing quote, bracket or full stop.
-const BARE = String.raw`(?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|(?<![\w:/.])\/(?=[\w.@-]+\/))[^\s<>"'\`|*?()\[\]]*[^\s<>"'\`|*?()\[\].,;:!]`;
+const BARE = String.raw`(?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|\/(?=[\w.@-]+\/))[^\s<>"'\`|*?()\[\]]*[^\s<>"'\`|*?()\[\].,;:!]`;
 const INLINE = new RegExp(String.raw`(\`+)([\s\S]+?)\1|\*\*([\s\S]+?)\*\*|\*(?!\s)([^*\n]+?)\*|(!?)\[([^\]\n]*)\]\(<?([^)<>\n]+?)>?\)|(https?:\/\/[^\s<>)"'\`]+[^\s<>)"'\`.,;:!?])|(${BARE})`, 'g');
 
 function inline(text, o) {
@@ -32,6 +32,9 @@ function inline(text, o) {
       if (/^https?:\/\//.test(href)) out.push(h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, label || href));
       else out.push((looksLikePath(href.replace(/^file:\/\/\/?/, ''), true) && file(decodeURI(href.replace(/^file:\/\/\/?/, '')), { label: label || href, block: !!m[5] })) || h('code', null, label || href));
     } else if (m[8]) out.push(h('a', { href: m[8], target: '_blank', rel: 'noopener noreferrer' }, m[8]));
+    // A "/" right after a letter or another path ("and/or", "src/app") doesn't start a path. Checked here, because
+    // older iPhones can't read a regular expression that looks behind.
+    else if (m[9].startsWith('/') && /[\w:/.]/.test(text[m.index - 1] || '')) out.push(m[9]);
     else out.push(file(m[9], { label: m[9] }) || m[9]);
   }
   if (at < text.length) out.push(text.slice(at));

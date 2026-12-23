@@ -27,6 +27,7 @@ test('paths in a sentence, in code and in links can be tapped; a path on its own
 
 test('web links, versions, code and routes are not taken for files', () => {
   assert.deepEqual(paths('Go to https://example.com/a/b.png and call `foo.bar()`. Version `0.3.12`, and/or `npm test`.'), []);
+  assert.deepEqual(paths('Use this and/or/that, or src/app/x.js in a sentence.'), []);
   assert.deepEqual(paths('```\nC:\\in\\a\\code\\block.txt\n```'), []);
   assert.equal(looksLikePath('/api', true), false);
   assert.equal(looksLikePath('src/app.js'), false, 'a relative path only counts inside code');

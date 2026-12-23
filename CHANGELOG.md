@@ -5,6 +5,7 @@
 - File paths in a reply can be tapped: download the file to the phone (to Downloads, in the Android app) or copy its path. Folders, and paths that aren't on the laptop, stay as they were written.
 - A picture or video an agent shares on its own line, or in Markdown like `![](path)`, shows right in the chat; videos play when you tap them. Other files show as a card.
 - A picture the agent looks at shows in the chat, under its step.
+- **Open apps** on a laptop's page, like Task Manager: the apps with a window open, with their memory and CPU use. Close one (like clicking its X), or end it, after you confirm. Windows laptops; parts of Windows itself can't be ended.
 - The phone can open files up to 50 MB (it was 10 MB), so phone videos fit.
 - Install the Android app once more (0.3.13): it saves files to Downloads and copies paths.
 

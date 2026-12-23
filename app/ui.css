@@ -374,3 +374,8 @@ nav [aria-current] { color: var(--accent); }
 .file-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .file-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
 .ok { color: var(--accent); font-size: .875rem; }
+
+/* The apps open on the laptop. */
+.running .item .side { display: grid; justify-items: end; gap: 2px; flex: none; }
+.running .item small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.running-acts { padding: 4px 12px 12px; display: grid; gap: 8px; }
