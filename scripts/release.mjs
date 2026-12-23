@@ -42,6 +42,7 @@ else run(`cd "${dist}" && zip -qr "${zip}" "Agent Deck"`);
 
 const notesFile = path.join(dist, 'notes.md');
 fs.writeFileSync(notesFile, `${notes}\n\n**New laptop:** download agent-deck-setup.zip, unzip it and run Install.cmd.\n**Already have Agent Deck 0.3.2 or newer:** tap Update in the app.\n`);
-run(`gh release create ${tag} "${tgz}" "${zip}" --target main --title "Agent Deck ${version}" --notes-file "${notesFile}"`, { stdio: 'inherit' });
+// The Android app goes with it, so the phone can download it from GitHub (see APK_DOWNLOAD in app/app.js).
+run(`gh release create ${tag} "${tgz}" "${zip}" "${path.join(ROOT, 'app', 'agent-deck.apk')}" --target main --title "Agent Deck ${version}" --notes-file "${notesFile}"`, { stdio: 'inherit' });
 run('git fetch --quiet --tags');
 console.log(`Released ${tag}. Laptops offer it on the phone within a few hours, or right away with "Check for updates".`);

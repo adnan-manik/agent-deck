@@ -1,5 +1,10 @@
 # Changes
 
+## 0.3.14
+
+- "Update the Android app" works in the Android app: it downloads the new app from the GitHub release in the phone's browser. Before, tapping it did nothing. Every release now carries the Android app.
+- The Android app is unchanged (still 0.3.13).
+
 ## 0.3.13
 
 - File paths in a reply can be tapped: download the file to the phone (to Downloads, in the Android app) or copy its path. Folders, and paths that aren't on the laptop, stay as they were written.

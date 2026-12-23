@@ -185,7 +185,7 @@ function Home({ list, add }) {
     : ready ? 'All quiet' : list.some((l) => l.state === 'connecting') ? 'Connecting' : 'No laptop is online';
   const old = list.filter((l) => l.state === 'ready' && !l.has('native'));
   return html`<main class="page">
-    ${appOutdated() && html`<a class="card notice" href="/agent-deck.apk"><b>Update the Android app</b><small>A new version of the app itself is ready. Tap to download it, then install it over this one.</small></a>`}
+    ${appOutdated() && html`<a class="card notice" href=${APK_DOWNLOAD}><b>Update the Android app</b><small>A new version of the app itself is ready. Tap to download it, then install it over this one.</small></a>`}
     ${old.length > 0 && html`<div class="card notice"><b>Update Agent Deck on ${old.map((l) => l.name).join(' and ')}</b><small>Run the new Install.cmd there to get the desktop apps' chats, settings and files.</small></div>`}
     <${Updates} list=${list} />
     <h1 class="hero">${headline}</h1>
@@ -332,6 +332,10 @@ function groupSteps(items) {
   }
   return out;
 }
+
+// Inside the Android app a link on the page's own site stays in the app, which can't download, so the update comes from
+// the release on GitHub: a link elsewhere opens in the phone's browser, which downloads it. Every release carries it.
+const APK_DOWNLOAD = APP ? 'https://github.com/adnan-manik/agent-deck/releases/latest/download/agent-deck.apk' : '/agent-deck.apk';
 
 /* ---------- Files: open one, or look through a project ---------- */
 const TEXTY = /^text\/|json|xml|javascript|svg/;
